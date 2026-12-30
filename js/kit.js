@@ -9,12 +9,15 @@ export function rng(seed) {
 }
 
 export class Kit {
-  constructor(seed = 7) { this.bins = {}; this.rand = rng(seed); }
+  constructor(seed = 7) { this.bins = {}; this.rand = rng(seed); this.n = 0; this.wins = []; }
 
   add(mat, g, matrix, lit = 1) {
     if (!MAT[mat]) throw new Error('ไม่มีวัสดุ ' + mat);
     if (g.index) g = g.toNonIndexed();
     if (matrix) g.applyMatrix4(matrix);
+    // หดแต่ละชิ้น 0.5-3 มม. ไม่เท่ากัน กันผิวซ้อนระนาบเดียวกันแล้วกะพริบ
+    g.computeBoundingBox(); const c = g.boundingBox.getCenter(new THREE.Vector3()), s = g.boundingBox.getSize(new THREE.Vector3()), e = 0.001 + 0.005 * ((++this.n * 0.618034) % 1), f = (v) => (v > 0.02 ? 1 - e / v : 1);
+    g.translate(-c.x, -c.y, -c.z).scale(f(s.x), f(s.y), f(s.z)).translate(c.x, c.y, c.z);
     for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal') g.deleteAttribute(k);
     g.setAttribute('lit', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(lit), 1));
     (this.bins[mat] ||= []).push(g);
@@ -75,6 +78,8 @@ export class Kit {
 
   window(o, M) {
     const { u0, u1, y0, y1, kind = 'glass', nx = 1, ny = 1, bar = 'frame', w = 0.035 } = o, d = 0.16;
+    const at = (u) => new THREE.Vector3(u, 0, -d).applyMatrix4(M), A = at(u0), B = at(u1);
+    this.wins.push({ a: [A.x, A.z], b: [B.x, B.z], y0, y1, kind }); // ฝ่ายตกแต่งภายในใช้เจาะช่องหน้าต่างให้ตรงกัน
     for (let i = 0; i < nx; i++) {
       const p = u0 + ((u1 - u0) * i) / nx, q = u0 + ((u1 - u0) * (i + 1)) / nx;
       this.box(kind, p, q, y0, y1, -d - 0.04, -d, M, this.rand());

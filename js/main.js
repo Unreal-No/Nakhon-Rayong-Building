@@ -6,6 +6,8 @@ import { cutPlane } from './materials.js';
 import { buildBuilding, buildPickers } from './building.js';
 import { buildSite } from './site.js';
 import { buildSky } from './sky.js';
+import { loadFloor } from './interior.js';
+import { buildEntrance, createWalk } from './walk.js';
 
 const $ = (id) => document.getElementById(id), clamp = THREE.MathUtils.clamp, root = document.documentElement;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -23,7 +25,7 @@ async function start() {
   const step = (t) => { $('loadtext').textContent = t; return new Promise((r) => setTimeout(r, 30)); };
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, 0.3, 1200);
   await step('กำลังจัดแสงและท้องฟ้า'); const setTime = buildSky(scene, renderer);
-  await step('กำลังก่อสร้างอาคาร'); scene.add(buildBuilding()); const pick = buildPickers(); scene.add(...pick);
+  await step('กำลังก่อสร้างอาคาร'); const shell = buildBuilding(), gate = buildEntrance(); scene.add(shell, gate); const pick = buildPickers(); scene.add(...pick);
   await step('กำลังปลูกต้นไม้และจัดบริเวณ'); const site = buildSite(); scene.add(site);
   const flagTime = site.children.at(-1).userData.time;
 
@@ -44,7 +46,8 @@ async function start() {
     const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); cam.aspect = w / h;
     // จอแนวตั้ง: ขยายมุมกล้องให้เห็นตัวอาคารครบ
-    cam.fov = clamp(2 * Math.atan(Math.tan((56 * Math.PI) / 360) / cam.aspect) * 57.3, 42, 72); cam.updateProjectionMatrix();
+    if (mode !== 'walk') cam.fov = clamp(2 * Math.atan(Math.tan((56 * Math.PI) / 360) / cam.aspect) * 57.3, 42, 72);
+    cam.updateProjectionMatrix();
   }
   new ResizeObserver(resize).observe(stage); resize();
 
@@ -63,8 +66,14 @@ async function start() {
   const voice = () => self.speechSynthesis?.getVoices().find((v) => /^th/i.test(v.lang));
   const refreshVoice = () => { $('voice').hidden = !voice(); }; self.speechSynthesis?.addEventListener?.('voiceschanged', refreshVoice); refreshVoice();
   let speak = true; $('voice').onclick = () => { speak = !speak; $('voice').setAttribute('aria-pressed', speak); if (!speak) speechSynthesis.cancel(); };
-  const wait = (ms, g) => new Promise((r) => { const end = performance.now() + ms; (function f() { !g.on || performance.now() > end ? r() : setTimeout(f, 100); })(); });
+  const wait = (ms, g) => new Promise((r) => { const end = performance.now() + ms; (function f() { !g.on || g.rush || performance.now() > end ? r() : setTimeout(f, 100); })(); });
+  async function narrate(name, text, g) {
+    const read = 1800 + text.length * 55, v = voice();
+    if (v && speak) { const m = new SpeechSynthesisUtterance(name + ' ' + text); m.voice = v; m.lang = v.lang; const done = new Promise((r) => { m.onend = m.onerror = r; }); speechSynthesis.speak(m); await Promise.race([done, wait(read * 2.5, g)]); if (g.rush || !g.on) speechSynthesis.cancel(); await wait(500, g); }
+    else await wait(read, g);
+  }
   async function startGuide() {
+    if (mode === 'walk') return walk.guide();
     if (guide) return stopGuide();
     if (mode !== 'tour') setMode('tour');
     const g = (guide = { on: true }); $('guide').textContent = 'หยุดไกด์'; let i = tNow() > N - 1.2 ? 0 : Math.round(tNow());
@@ -72,16 +81,14 @@ async function start() {
       const from = scrollY, to = (i / (N - 1)) * span(), ms = calm ? 0 : clamp(Math.abs(to - from) * 5, 900, 5200), t0 = performance.now();
       await new Promise((r) => { (function f() { if (!g.on) return r(); const k = ms ? Math.min(1, (performance.now() - t0) / ms) : 1; scrollTo({ top: from + (to - from) * k * k * (3 - 2 * k), behavior: 'instant' }); k < 1 ? requestAnimationFrame(f) : r(); })(); });
       if (!g.on) break;
-      const read = 1800 + STATIONS[i].text.length * 55, v = voice();
-      if (v && speak) { const m = new SpeechSynthesisUtterance(STATIONS[i].name + ' ' + STATIONS[i].text); m.voice = v; m.lang = v.lang; const done = new Promise((r) => { m.onend = m.onerror = r; }); speechSynthesis.speak(m); await Promise.race([done, wait(read * 2.5, g)]); await wait(500, g); }
-      else await wait(read, g);
+      await narrate(STATIONS[i].name, STATIONS[i].text, g);
     }
     if (guide === g) stopGuide();
   }
   function stopGuide() { if (!guide) return; guide.on = false; guide = null; self.speechSynthesis?.cancel(); $('guide').textContent = 'ให้ไกด์พาชม'; }
   $('guide').onclick = startGuide;
   for (const e of ['wheel', 'touchmove']) addEventListener(e, stopGuide, { passive: true });
-  addEventListener('keydown', (e) => { if (/Arrow|Page|Home|End/.test(e.key)) stopGuide(); if (e.key === 'Escape' && mode === 'floors') floor >= 0 ? setFloor(-1) : setMode('tour'); });
+  addEventListener('keydown', (e) => { if (/Arrow|Page|Home|End/.test(e.key)) stopGuide(); if (e.key === 'Escape' && mode === 'walk') return $('walk').click(); if (e.key === 'Escape' && mode === 'floors') floor >= 0 ? setFloor(-1) : setMode('tour'); });
 
   // ── กลางวัน/หัวค่ำ ──
   $('time').onclick = () => { manual = dusk > 0.5 ? 0 : 1; };
@@ -89,21 +96,36 @@ async function start() {
   // ── สำรวจรายชั้น ──
   const OVER = { p: new THREE.Vector3(36, 17, 46), t: new THREE.Vector3(0, 8, -8) };
   function setMode(m) {
-    stopGuide(); mode = m; const f = m === 'floors'; root.classList.toggle('floors', f); $('explore').textContent = f ? 'กลับไปชมรอบอาคาร' : 'สำรวจรายชั้น';
+    stopGuide(); mode = m; const f = m === 'floors'; root.classList.toggle('floors', f); $('explore').textContent = f ? 'กลับไปรอบตึก' : 'ดูรายชั้น';
     if (f) { shown = -1; caption('สำรวจรายชั้น', 'ลากเพื่อหมุน ซูมได้ แตะชั้นบนอาคารหรือเลือกจากปุ่ม เพื่อเปิดดูด้านบนของชั้นนั้น'); flyTo(OVER.p, OVER.t); }
     else { setFloor(-1, true); ctl.enabled = false; fly = { p0: cam.position.clone(), t0: ctl.target.clone(), t: 0, tour: true }; }
   }
   function flyTo(p, t) { const k = cam.aspect < 0.8 ? 1.25 : 1; ctl.enabled = false; fly = { p0: cam.position.clone(), t0: (mode === 'floors' && !tourLook ? ctl.target : look).clone(), p1: t.clone().add(p.clone().sub(t).multiplyScalar(k)), t1: t.clone(), t: 0 }; tourLook = false; }
-  let tourLook = true;
+  let tourLook = true, open = null;
+  // บ้านตุ๊กตา: ชั้นที่เปิดอยู่แสดงห้องที่อบแสงไว้
+  function dollhouse(i) {
+    if (open) { scene.remove(open.group); open = null; } if (i < 0) return; $('fnote').textContent = 'กำลังโหลดห้องภายใน';
+    loadFloor(i).then((d) => { if (floor !== i || mode !== 'floors') return; open = d; d.reflect(0); scene.add(d.group); $('fnote').textContent = 'ผังสมมุติ: ' + Object.values(d.meta.rooms).map((r) => r.name).join(', '); }).catch(() => { $('fnote').textContent = 'โหลดห้องภายในไม่สำเร็จ ลองเปิดชั้นนี้อีกครั้ง'; });
+  }
   function setFloor(i, quiet) {
-    floor = i; hoverTo(-1);
+    floor = i; hoverTo(-1); dollhouse(i);
     [...$('floors').children].forEach((b, j) => b.setAttribute('aria-pressed', j === i)); $('panel').hidden = i < 0;
-    if (i >= 0) { const y = LEVEL[i]; $('fname').textContent = FLOORS[i].name; $('ftext').textContent = FLOORS[i].text; flyTo(new THREE.Vector3(27, y + 34, 31), new THREE.Vector3(1, y, -12)); }
+    if (i >= 0) { const y = LEVEL[i]; $('fname').textContent = FLOORS[i].name; $('ftext').textContent = FLOORS[i].text; const s = innerWidth > 640 ? 5 : 0; flyTo(new THREE.Vector3(27 - s * 0.86, y + 34, 31 + s * 0.52), new THREE.Vector3(1 - s * 0.86, y, -12 + s * 0.52)); /* เลื่อนภาพพ้นแผงข้อมูล */ }
     else if (!quiet) flyTo(OVER.p, OVER.t);
   }
   $('floors').innerHTML = FLOORS.map((f, i) => `<button id="floor-${i}" aria-pressed="false">${f.name}</button>`).join(''); // CSS กลับด้านให้ชั้น 4 อยู่บน
-  [...$('floors').children].forEach((b, i) => { b.onclick = () => setFloor(floor === i ? -1 : i); b.onpointerenter = () => floor < 0 && hoverTo(i); b.onpointerleave = () => hoverTo(-1); });
+  [...$('floors').children].forEach((b, i) => { b.onclick = () => (mode === 'walk' ? walk.goFloor(i) : setFloor(floor === i ? -1 : i)); b.onpointerenter = () => mode === 'floors' && floor < 0 && hoverTo(i); b.onpointerleave = () => hoverTo(-1); });
   $('explore').onclick = () => { tourLook = mode === 'tour'; setMode(mode === 'tour' ? 'floors' : 'tour'); }; $('close').onclick = () => setFloor(-1);
+
+  // ── เดินเข้าตึก ──
+  const press = (i) => [...$('floors').children].forEach((b, j) => b.setAttribute('aria-pressed', j === i));
+  const walk = createWalk({ scene, cam, renderer, shell, entrance: gate.userData.slider, caption, narrate, calm, onFloor: press,
+    onExit() { mode = 'tour'; root.classList.remove('walk', 'plan'); $('walk').textContent = 'เดินเข้าตึก'; press(-1); shown = -1; fly = null; resize(); goTo(2, false); at = tNow(); } });
+  function enterWalk(i = -1) {
+    stopGuide(); if (mode === 'floors') setFloor(-1, true); hoverTo(-1); mode = 'walk'; ctl.enabled = false; fly = null; root.classList.remove('floors'); root.classList.add('walk'); $('walk').textContent = 'ออกจากตึก'; $('explore').textContent = 'ดูรายชั้น'; $('planbtn').setAttribute('aria-expanded', false);
+    i >= 0 ? walk.enterAt(i) : walk.enter();
+  }
+  $('walk').onclick = () => (mode === 'walk' ? walk.leave() : enterWalk()); $('walkhere').onclick = () => enterWalk(floor);
 
   const ray = new THREE.Raycaster(), m2 = new THREE.Vector2();
   function hitFloor(e) { const r = renderer.domElement.getBoundingClientRect(); m2.set(((e.clientX - r.left) / r.width) * 2 - 1, 1 - ((e.clientY - r.top) / r.height) * 2); ray.setFromCamera(m2, cam); return ray.intersectObjects(pick)[0]?.object.userData.floor ?? -1; }
@@ -111,10 +133,10 @@ async function start() {
     if (i >= 0 && e) { $('tipname').textContent = FLOORS[i].name; const r = stage.getBoundingClientRect(); tip.style.transform = `translate(${clamp(e.clientX - r.left + 22, 8, r.width - 190)}px,${clamp(e.clientY - r.top - 24, 8, r.height - 80)}px)`; } }
   let down = null;
   stage.addEventListener('pointerdown', (e) => { down = [e.clientX, e.clientY]; });
-  stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && floor < 0 && !e.buttons && e.target === renderer.domElement) hoverTo(hitFloor(e), e); });
+  stage.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && mode !== 'walk' && floor < 0 && !e.buttons && e.target === renderer.domElement) hoverTo(hitFloor(e), e); });
   stage.addEventListener('pointerleave', () => hoverTo(-1));
   stage.addEventListener('click', (e) => {
-    if (e.target !== renderer.domElement || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || floor >= 0) return;
+    if (mode === 'walk' || e.target !== renderer.domElement || !down || Math.hypot(e.clientX - down[0], e.clientY - down[1]) > 6 || floor >= 0) return;
     const i = hitFloor(e); if (i < 0) return; if (mode === 'tour') { tourLook = true; setMode('floors'); } setFloor(i);
   });
 
@@ -126,7 +148,8 @@ async function start() {
     const t = tNow(); at += (t - at) * (calm ? 1 : 1 - Math.exp(-dt * 5));
     if (Math.abs(t - at) < 1e-4) at = t;
     if (mode === 'tour') showStation(Math.round(at));
-    if (fly) {
+    if (mode === 'walk') walk.update(dt, now);
+    else if (fly) {
       fly.t = Math.min(1, fly.t + (calm ? 1 : dt / 1.7)); const e = fly.t < 0.5 ? 4 * fly.t ** 3 : 1 - (2 - 2 * fly.t) ** 3 / 2;
       if (fly.tour) { tourPose(at); fly.p1 = pos.clone(); fly.t1 = look.clone(); }
       cam.position.lerpVectors(fly.p0, fly.p1, e); const y = cam.position.y; // ยกโค้งเล็กน้อย กันบินทะลุอาคาร
@@ -137,7 +160,7 @@ async function start() {
     else ctl.update();
 
     const a = Math.min(N - 2, Math.floor(at)), auto = THREE.MathUtils.lerp(STATIONS[a].dusk, STATIONS[a + 1].dusk, at - a);
-    const want = manual ?? (mode === 'floors' ? 0 : auto); dusk += (want - dusk) * (calm ? 1 : 1 - Math.exp(-dt * 3)); if (Math.abs(want - dusk) < 0.002) dusk = want;
+    const want = mode === 'walk' ? 0 : manual ?? (mode === 'floors' ? 0 : auto); dusk += (want - dusk) * (calm ? 1 : 1 - Math.exp(-dt * 3)); if (Math.abs(want - dusk) < 0.002) dusk = want;
     const target = floor >= 0 ? LEVEL[floor] + 2.75 : FULL, from = Math.min(cut, 23);
     if (cut !== target) { cut = target > 23 && from > 22 ? FULL : from + (target - from) * (calm ? 1 : 1 - Math.exp(-dt * 4)); if (Math.abs(cut - target) < 0.01) cut = target; if (target === FULL && cut > 22) cut = FULL; cutPlane.constant = cut; dirty = true; }
     setTime(dusk); if (Math.abs(dusk - shadowDusk) > 0.02) { shadowDusk = dusk; dirty = true; }
@@ -145,11 +168,11 @@ async function start() {
     pick.forEach((p, i) => { const w = i === hover && floor < 0 ? 0.3 : 0; p.material.opacity += (w - p.material.opacity) * 0.2; p.material.visible = p.material.opacity > 0.01; });
     flagTime.value = calm ? 0 : now / 1000;
     if (dirty) { renderer.shadowMap.needsUpdate = true; dirty = false; }
-    renderer.render(scene, cam);
+    mode === 'walk' ? walk.render() : renderer.render(scene, cam);
     // เครื่องช้า: ลดความละเอียดลงเอง
-    if (++frames > 30 && raw < 400) { slow = slow * 0.95 + raw * 0.05; if (frames % 60 === 0 && slow > 30 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } }
+    if (++frames > 30 && raw < 400) { slow = slow * 0.95 + raw * 0.05; if (frames % 60 === 0 && slow > 30 && mode === 'walk' && walk.S.reflect) { walk.setReflect(false); slow = 0; } else if (frames % 60 === 0 && slow > 30 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } }
   }
   await step('กำลังเปิดม่าน'); tourPose((at = tNow())); renderer.compile(scene, cam);
   renderer.setAnimationLoop(frame); $('load').classList.add('done'); setTimeout(() => $('load').remove(), 900);
-  if (new URLSearchParams(location.search).has('debug')) window.__view = { cam, renderer, scene, tourPose, pos, look, setFloor, setMode, N };
+  if (new URLSearchParams(location.search).has('debug')) window.__view = { windows: scene.children.find((c) => c.userData.windows).userData.windows, cam, renderer, scene, tourPose, pos, look, setFloor, setMode, N, walk };
 }

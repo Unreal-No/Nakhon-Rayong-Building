@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 
 export const cutPlane = new THREE.Plane(new THREE.Vector3(0, -1, 0), 99);
-export const uniforms = { uNight: { value: 0 } };
+export const uniforms = { uNight: { value: 0 }, uCap: { value: new THREE.Color(0.30, 0.105, 0.04) } }; // uCap = สีหน้าตัด
 
 const NOISE = `
 float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
@@ -16,7 +16,7 @@ function make(color, roughness, metalness, o = {}) {
   if (o.cut !== false) { m.clippingPlanes = [cutPlane]; m.clipShadows = true; }
   const f = (v) => Number(v).toFixed(4);
   m.onBeforeCompile = (s) => {
-    s.uniforms.uNight = uniforms.uNight;
+    Object.assign(s.uniforms, uniforms);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float lit;varying float vLit;varying vec3 vW,vG;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvLit=lit;vW=position;vG=normal;');
@@ -34,12 +34,12 @@ function make(color, roughness, metalness, o = {}) {
       float pw=q.x*17.+sin(q.x*2.3)*2.;float aa=1.-smoothstep(.6,2.4,fwidth(pw));
       diffuseColor.rgb*=.86+.2*(.5+.5*sin(pw))*aa+.06*vn(q*.6);`;
     s.fragmentShader = s.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform float uNight;varying float vLit;varying vec3 vW,vG;' + NOISE)
+      .replace('#include <common>', '#include <common>\nuniform float uNight;uniform vec3 uCap;varying float vLit;varying vec3 vW,vG;' + NOISE)
       .replace('#include <color_fragment>', '#include <color_fragment>\n' + body)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + (o.glow
         ? `totalEmissiveRadiance+=vec3(${o.glow.map(f)})*smoothstep(vLit,vLit+.18,uNight)*step(vLit,.8)*(.75+.35*vn(q*.8));` : ''))
       // ผิวด้านในของก้อนที่ถูกตัด = หน้าตัดสีทึบ
-      .replace('#include <opaque_fragment>', `if(!gl_FrontFacing) outgoingLight=vec3(.30,.105,.04)*(1.-.75*uNight);\n#include <opaque_fragment>`);
+      .replace('#include <opaque_fragment>', `if(!gl_FrontFacing) outgoingLight=uCap*(1.-.75*uNight);\n#include <opaque_fragment>`);
   };
   m.customProgramCacheKey = () => JSON.stringify(o);
   return m;

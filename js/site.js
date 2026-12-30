@@ -9,7 +9,7 @@ export function buildSite() {
   bigTree(k, leaves, -25.2, -1, 13.5, 9.5, 3); bigTree(k, leaves, 28, 3.5, 12.5, 5.5, 8); bigTree(k, leaves, 27, -32, 12, 5.5, 13);
   for (const [x, z, h, r] of [[-26, 12.5, 7, 3], [-26.5, -40, 7, 3], [-52, 22, 9, 5], [-54, -8, 10, 5], [-52, -40, 9, 5], [47, 40, 10, 5.5], [20, 44, 9, 5], [-22, 45, 9, 5], [56, -22, 10, 5], [44, -38, 9, 5], [26, -66, 9, 5], [-30, -64, 10, 5]]) bigTree(k, leaves, x, z, h, r, x * 7 + z);
   k.build(g);
-  g.add(leafMesh(leaves), palms(), shrubs(), town(), flags());
+  g.add(leafMesh(leaves.filter((e) => !indoors(e.p.x, e.p.z))), palms(), shrubs(), town(), flags());
   return g;
 }
 
@@ -109,6 +109,9 @@ function bigTree(k, out, x, z, h, spread, seed) {
       out.push({ p, n: p.clone().sub(c).setY(Math.max(0.2, p.y - c.y + 1.4)).normalize(), s: 0.9 + R() * 0.8, c: 0.24 + R() * 0.035, l: 0.2 + R() * 0.12 + 0.05 * v.y, q: [R() * 6.28, R() * 6.28, R() * 6.28] }); } }
 }
 
+// ใบไม้ที่ยื่นทะลุผนังเข้าไปในอาคาร
+const indoors = (x, z) => (x > -17.7 && x < 16 && z > -9.5 && z < 5.6) || (x > -20.4 && x < 16 && z > -32.4 && z <= -9.5);
+
 function leafTexture() {
   const c = document.createElement('canvas'); c.width = c.height = 256; const x = c.getContext('2d'), R = rng(3);
   for (let i = 0; i < 80; i++) { const a = R() * 6.28, r = Math.sqrt(R()) * 98; x.save(); x.translate(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); x.rotate(R() * 6.28);
@@ -135,7 +138,7 @@ function palms() {
     const a = R() * 6.28, el = 0.5 + R() * 0.9, L = (2 + R()) * s, tip = [];
     for (let j = 0; j <= 9; j++) { const t = j / 9; tip.push(new THREE.Vector3(x + Math.cos(a) * L * t * Math.cos(el * 0.7), 0.3 + L * (Math.sin(el) * t * 1.4 - 0.75 * t * t), z + Math.sin(a) * L * t * Math.cos(el * 0.7))); }
     const side = new THREE.Vector3(-Math.sin(a), 0, Math.cos(a));
-    for (let j = 1; j < 9; j++) for (const e of [-1, 1]) { const p = tip[j], q = tip[j + 1].clone().addScaledVector(side, e * 0.5 * s * Math.sin((Math.PI * j) / 10 + 0.3)).setY(tip[j].y - 0.08 * s), r = tip[j].clone().lerp(tip[j + 1], 0.45); pos.push(...p.toArray(), ...q.toArray(), ...r.toArray()); }
+    for (let j = 1; j < 9; j++) for (const e of [-1, 1]) { const p = tip[j], q = tip[j + 1].clone().addScaledVector(side, e * 0.5 * s * Math.sin((Math.PI * j) / 10 + 0.3)).setY(tip[j].y - 0.08 * s), r = tip[j].clone().lerp(tip[j + 1], 0.45); if (!indoors(p.x, p.z) && !indoors(q.x, q.z)) pos.push(...p.toArray(), ...q.toArray(), ...r.toArray()); }
   }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.computeVertexNormals();
   const m = new THREE.Mesh(g, new THREE.MeshStandardMaterial({ color: '#5b8a2c', side: THREE.DoubleSide, roughness: 0.6 })); m.castShadow = true; return m;

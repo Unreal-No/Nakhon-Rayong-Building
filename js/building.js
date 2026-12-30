@@ -5,11 +5,12 @@ import { LEVEL, FLOORS } from './spec.js';
 import { cutPlane } from './materials.js';
 
 const [L1, L2, L3, L4, R] = LEVEL;
+export const DOOR = { x0: -8.8, x1: -6.2, z: -3.12 }; // ช่องประตูบานเลื่อนหน้าอาคาร
 
 export function buildBuilding() {
   const k = new Kit(11), g = new THREE.Group();
   structure(k); portico(k); middle(k); right(k); rear(k); roof(k);
-  k.build(g); g.add(sign());
+  k.build(g); g.add(sign()); g.userData.windows = k.wins;
   return g;
 }
 
@@ -26,8 +27,6 @@ function structure(k) {
   }
   k.plan('floor', footprint, L4 - 0.35, L4);
   k.box('floor', -15.7, -3.2, L4 - 0.35, L4, -3.1, 0.8);
-  for (const x of [-13.5, -7.5, -1.5, 4.5, 10.5]) for (const z of [-7, -13, -19, -25, -29.5])
-    k.box('white', x - 0.22, x + 0.22, L1, R - 0.35, z - 0.22, z + 0.22);
 }
 
 // ── กรอบสีเงินเหนือทางเข้า + กล่องเทาชั้น 4 ───────────────────
@@ -35,7 +34,7 @@ function portico(k) {
   const y0 = 4.9, y1 = 13.9, zf = 5, r = 0.9;
   const deck = (inset) => [[-17 + inset, -9], ...arc(-17 + r, zf - r, r - inset, 180, 90, 8), ...arc(-2 - 0.4, zf - 0.4, 0.4 - inset * 0.4, 90, 0, 5), [-2 - inset, -3]];
   k.plan('silver', deck(0), y0, y0 + 0.3);
-  k.plan('silver', deck(0), y1 - 0.35, y1);
+  k.plan('silver', deck(0), L4 - 0.4, L4 - 0.02); // หลังคามุขต่ำกว่าขอบกันตก และไม่ล้ำพื้นห้องชั้น 4
   // มุมโค้งซ้ายและขวา
   k.plan('silver', [...arc(-17 + r, zf - r, r, 180, 90, 8), ...arc(-17 + r, zf - r, r - 0.4, 90, 180, 8)], y0, y1);
   k.plan('silver', [...arc(-2.4, zf - 0.4, 0.4, 90, 0, 5), [-2.4, zf - 0.4]], y0, y1);
@@ -52,13 +51,15 @@ function portico(k) {
   const side = [{ u0: 0.7, u1: 7.4 }, { u0: 8.4, u1: 11.4 }].flatMap((o) => [[6.5, 8.6], [10.2, 12.5]].map(([p, q]) => ({ ...o, y0: p, y1: q, kind: 'open' })));
   k.wall('silver', [-17, -9], [-17, zf - r], y0, y1, 0.3, side);
   k.wall('white', [-16.5, -9], [-16.5, zf - r], y0 + 0.3, y1 - 0.35, 0.2, side.map((o) => ({ ...o, kind: 'teal', nx: o.u1 > 8 ? 2 : 4, ny: 2 })));
-  k.wall('silver', [-2, zf - 0.4], [-2, -1.6], y0, y1, 0.3);
+  k.wall('silver', [-2, zf - 0.4], [-2, 0], y0, y1, 0.3); k.wall('silver', [-2, 0], [-2, -1.6], y0, L4 - 0.05, 0.3);
   // เสากลม
   for (const x of [-15.7, -3.3]) { k.cyl('silver', x, 3.7, 0, y0, 0.48, 32); k.cyl('granite', x, 3.7, 0, 0.12, 0.62, 32); }
   for (let i = 0; i < 4; i++) k.box('lamp', -14 + i * 3, -13.7 + i * 3, y0 - 0.03, y0, 1.2, 1.5, undefined, 0.1);
   // โถงทางเข้า
   k.wall('white', [-16, -3], [-2, -3], L1, y0, 0.25, [
-    { u0: 0.8, u1: 3.4, y0: 2.0, y1: 4.4, nx: 2, ny: 2 }, { u0: 4.6, u1: 12.4, y0: L1 + 0.05, y1: 4.5, nx: 6, ny: 1 }]);
+    { u0: 0.8, u1: 3.4, y0: 2.0, y1: 4.4, nx: 2, ny: 2 }, { u0: 4.6, u1: DOOR.x0 + 16, y0: L1 + 0.05, y1: 4.2, nx: 2 }, { u0: DOOR.x1 + 16, u1: 12.4, y0: L1 + 0.05, y1: 4.2, nx: 2 },
+    { u0: DOOR.x0 + 16, u1: DOOR.x1 + 16, y0: L1, y1: 4.2, kind: 'open' }]);
+  k.box('frame', DOOR.x0 - 0.05, DOOR.x1 + 0.05, 4.12, 4.24, -3.22, -2.98);
   k.wall('white', [-2, -3], [-2, 0], L1, y0, 0.25);
   k.wall('white', [-16, -9], [-16, -3], 0, y0, 0.25, [{ u0: 0.9, u1: 5.0, y0: 1.9, y1: 4.5, nx: 3, ny: 3 }]);
   // บันได
