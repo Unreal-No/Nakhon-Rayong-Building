@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<title>ชมตึกเทศบาลนครระยอง</title>
+<meta name="claude:search" content="Interactive 3D exterior tour of a four-storey city hall in Rayong, Thailand. Scroll to fly the camera around the building, let the guide play the tour, switch between daytime and dusk, or pick a floor to slice the building open. Architectural walkthrough, virtual tour, dollhouse floor explorer.">
+<meta name="description" content="แบบจำลอง 3 มิติของอาคารสำนักงานเทศบาลนครระยอง เลื่อนเพื่อบินชมรอบอาคาร และเลือกดูทีละชั้น">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Anuphan:wght@400;500;600&family=Bai+Jamjuree:wght@600;700&display=swap">
+<link rel="stylesheet" href="css/style.css">
+<script type="importmap">{"imports":{"three":"./vendor/three/three.module.min.js"}}</script>
+</head>
+<body>
+<div id="stage">
+  <header>
+    <h1>ตึกเทศบาลนครระยอง</h1>
+    <button id="time">ดูหัวค่ำ</button>
+  </header>
+  <nav id="floors" aria-label="เลือกชั้น"></nav>
+  <aside id="panel" hidden aria-live="polite">
+    <h2 id="fname"></h2>
+    <p id="ftext"></p>
+    <p class="note">ผังภายในยังว่างอยู่ รอรูปถ่ายภายใน เสาและพื้นที่เห็นเป็นโครงสมมุติ</p>
+    <button id="close">ปิดชั้นนี้</button>
+  </aside>
+  <div id="tip" hidden><b id="tipname"></b><span>คลิกเพื่อเปิดดู</span></div>
+</div>
+<footer>
+  <div id="say" aria-live="polite"><h2 id="name">มุมสูง</h2><p id="text">อาคารสี่ชั้นกลางเมืองระยอง เลื่อนลงเพื่อบินชมรอบอาคาร หรือให้ไกด์พาไป</p></div>
+  <div id="stops" aria-label="จุดชม"></div>
+  <div id="acts">
+    <button id="voice" aria-pressed="true" hidden>เสียงบรรยาย</button>
+    <button id="guide">ให้ไกด์พาชม</button>
+    <button id="explore" class="main">สำรวจรายชั้น</button>
+  </div>
+  <small>แบบจำลองจากภาพถ่าย ขนาดโดยประมาณ ไม่ใช่เว็บไซต์ทางการของเทศบาล</small>
+</footer>
+<div id="track"></div>
+<div id="load"><p id="loadtext">กำลังเตรียมพื้นที่</p><noscript>ต้องเปิด JavaScript เพื่อชมแบบจำลอง</noscript></div>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
