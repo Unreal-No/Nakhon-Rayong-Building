@@ -105,7 +105,7 @@ async function start() {
   // บ้านตุ๊กตา: ชั้นที่เปิดอยู่แสดงห้องที่อบแสงไว้
   function dollhouse(i) {
     if (open) { scene.remove(open.group); open = null; } if (i < 0) return; $('fnote').textContent = 'กำลังโหลดห้องภายใน';
-    loadFloor(i).then((d) => { if (floor !== i || mode !== 'floors') return; open = d; d.reflect(0); scene.add(d.group); $('fnote').textContent = 'ผังสมมุติ: ' + Object.values(d.meta.rooms).map((r) => r.name).join(', '); }).catch(() => { $('fnote').textContent = 'โหลดห้องภายในไม่สำเร็จ ลองเปิดชั้นนี้อีกครั้ง'; });
+    loadFloor(i).then((d) => { if (floor !== i || mode !== 'floors') return; open = d; d.reflect(0); scene.add(d.group); $('fnote').textContent = (d.meta.real ? 'จำลองจากวิดีโอจริง: ' : 'ผังสมมุติ: ') + Object.values(d.meta.rooms).map((r) => r.name).join(', '); }).catch(() => { $('fnote').textContent = 'โหลดห้องภายในไม่สำเร็จ ลองเปิดชั้นนี้อีกครั้ง'; });
   }
   function setFloor(i, quiet) {
     floor = i; hoverTo(-1); dollhouse(i);

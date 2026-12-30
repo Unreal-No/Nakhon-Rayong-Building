@@ -7,7 +7,9 @@ import { MAT, uniforms } from './materials.js';
 
 const $ = (id) => document.getElementById(id), { clamp, lerp } = THREE.MathUtils, TAU = Math.PI * 2;
 const EYE = 1.6, KEYS = 'ABCDEFG', wrap = (a) => ((((a + Math.PI) % TAU) + TAU) % TAU) - Math.PI, ease = (k) => k * k * (3 - 2 * k);
-const DX = (DOOR.x0 + DOOR.x1) / 2, LIFT_OUT = -12.7, LIFT_IN = -15.2;
+const DX = (DOOR.x0 + DOOR.x1) / 2, inRect = ([a, b, c, d], x, z) => x > a && x < b && z > c && z < d;
+/** ลิฟต์ของชั้น: ตัวเลข = แกนกลางแบบผังสมมุติ, วัตถุ = ตำแหน่งเฉพาะชั้น (a = ทิศที่ประตูหัน) */
+const liftsOf = (m) => m.lifts.map((l) => { const { x, z, a, w } = typeof l === 'number' ? { x: l, z: -14, a: 0, w: 0.55 } : l, at = (d) => [x + Math.sin(a) * d, z + Math.cos(a) * d]; return { x, z, a, w, out: at(1.3), sill: at(0.4), in: at(-1.2) }; });
 
 const flat = (c) => new THREE.MeshBasicMaterial({ color: c, side: THREE.DoubleSide });
 const box = (g, m, x0, x1, y0, y1, z0, z1) => { const o = new THREE.Mesh(new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0).translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2), m); const n = o.geometry.attributes.position.count; o.geometry.setAttribute('lit', new THREE.BufferAttribute(new Float32Array(n).fill(0.3), 1)); g.add(o); return o; };
@@ -27,26 +29,28 @@ export function buildEntrance() {
   g.userData.slider = new Slider(leaves, w - 0.07); return g;
 }
 
-function floorDoors(meta) { // ประตูห้องและประตูลิฟต์ของชั้น
-  const g = new THREE.Group(), rooms = {}, lifts = [], dark = flat('#1b1d20'), wood = flat('#7a5636'), groove = flat('#4f351f'), gl = glassMaterial(meta.y);
-  for (const k of KEYS) { const r = meta.rooms[k]; if (!r.gate) continue;
-    const h = new THREE.Group(); h.position.set(r.gate[0], meta.y, r.gate[1]); h.rotation.y = r.gate[2]; g.add(h); const solid = ['council', 'exec', 'lounge'].includes(r.type), zc = 0.15;
-    const leaves = [-1, 1].map((s) => { const l = new THREE.Group(), a = s < 0 ? -1 : 0, b = a + 1;
-      if (solid) { box(l, wood, a + 0.004, b - 0.004, 0.03, 2.5, zc - 0.022, zc + 0.022); for (let i = 1; i < 5; i++) box(l, groove, a + i * 0.2 - 0.005, a + i * 0.2 + 0.005, 0.03, 2.5, zc - 0.024, zc + 0.024); }
-      else { for (const [p, q, c, d] of [[a, a + 0.05, 0.03, 2.5], [b - 0.05, b, 0.03, 2.5], [a, b, 0.03, 0.13], [a, b, 2.44, 2.5]]) box(l, dark, p, q, c, d, zc - 0.02, zc + 0.02); box(l, gl, a + 0.05, b - 0.05, 0.13, 2.44, zc - 0.003, zc + 0.003).renderOrder = 5; }
+function floorDoors({ meta, onDoor }) { // ประตูห้องและประตูลิฟต์ของชั้น
+  const g = new THREE.Group(), rooms = [], lifts = [], dark = flat('#1b1d20'), wood = flat('#7a5636'), groove = flat('#4f351f'), gl = glassMaterial(meta.y);
+  const list = meta.doors ?? KEYS.split('').map((k) => meta.rooms[k]).filter((r) => r.gate).map((r) => ({ gate: r.gate, style: ['council', 'exec', 'lounge'].includes(r.type) ? 'wood' : 'glass', h: 2.5, w: 1 })), frost = new THREE.MeshBasicMaterial({ color: '#cfd8da', transparent: true, opacity: 0.86, side: THREE.DoubleSide });
+  list.forEach(({ gate, style, h: H, w: W }, n) => {
+    const h = new THREE.Group(); h.position.set(gate[0], meta.y, gate[1]); h.rotation.y = gate[2]; g.add(h); const zc = 0.15, T = H - 0.06;
+    const leaves = [-1, 1].map((s) => { const l = new THREE.Group(), a = s < 0 ? -W : 0, b = a + W;
+      if (style === 'wood') { box(l, wood, a + 0.004, b - 0.004, 0.03, 2.5, zc - 0.022, zc + 0.022); for (let i = 1; i < 5; i++) box(l, groove, a + i * 0.2 - 0.005, a + i * 0.2 + 0.005, 0.03, 2.5, zc - 0.024, zc + 0.024); }
+      else { for (const [p, q, c, d] of [[a, a + 0.05, 0.03, H], [b - 0.05, b, 0.03, H], [a, b, 0.03, 0.13], [a, b, T, H]]) box(l, dark, p, q, c, d, zc - 0.02, zc + 0.02); box(l, style === 'frost' ? frost : gl, a + 0.05, b - 0.05, 0.13, T, zc - 0.003, zc + 0.003).renderOrder = 5; }
       box(l, flat('#b9bdc1'), s * 0.12 - 0.013, s * 0.12 + 0.013, 0.8, 1.4, zc - 0.05, zc + 0.05); h.add(l); return l; });
-    box(h, dark, -2, 2, 2.5, 2.58, zc - 0.04, zc + 0.04); rooms[k] = new Slider(leaves, 0.96);
-  }
+    h.updateMatrix(); const inv = h.matrix.clone().invert(); for (const o of onDoor.filter((q) => q.door === n)) { const m = o.mesh; m.geometry.applyMatrix4(inv); m.renderOrder = 7; leaves[new THREE.Vector3(o.x, 0, o.z).applyMatrix4(inv).x < 0 ? 0 : 1].add(m); }
+    box(h, dark, -2 * W, 2 * W, H, H + 0.08, zc - 0.04, zc + 0.04); const sl = new Slider(leaves, W - 0.04); sl.at = gate; rooms.push(sl);
+  });
   const cv = document.createElement('canvas'); cv.width = 64; cv.height = 256; const x = cv.getContext('2d'), gr = x.createLinearGradient(0, 0, 0, 256); gr.addColorStop(0, '#c9ccd0'); gr.addColorStop(0.55, '#9da2a8'); gr.addColorStop(1, '#7d8288'); x.fillStyle = gr; x.fillRect(0, 0, 64, 256); for (let i = 0; i < 90; i++) { x.fillStyle = `rgba(${i % 2 ? '255,255,255' : '40,45,50'},.05)`; x.fillRect((i * 37) % 64, 0, 1, 256); }
   const map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace; const steel = new THREE.MeshBasicMaterial({ map });
-  for (const lx of meta.lifts) { const h = new THREE.Group(); h.position.set(lx, meta.y, -14); g.add(h); lifts.push(new Slider([-1, 1].map((s) => { const l = new THREE.Group(); box(l, steel, s < 0 ? -0.56 : 0.004, s < 0 ? -0.004 : 0.56, 0.02, 2.22, -0.02, 0.02); h.add(l); return l; }), 0.53)); }
+  for (const q of liftsOf(meta)) { const h = new THREE.Group(), w = q.w + 0.01; h.position.set(q.x, meta.y, q.z); h.rotation.y = q.a; g.add(h); lifts.push(new Slider([-1, 1].map((s) => { const l = new THREE.Group(); box(l, steel, s < 0 ? -w : 0.004, s < 0 ? -0.004 : w, 0.02, 2.22, -0.02, 0.02); h.add(l); return l; }), q.w - 0.02)); }
   return { g, rooms, lifts };
 }
 
 export function createWalk({ scene, cam, renderer, shell, entrance, caption, narrate, calm, onExit, onFloor }) {
   const S = { on: false, inside: false, floor: -1, data: null, reflect: true, guiding: false }, mirrorScene = new THREE.Scene();
   const P = new THREE.Vector3(), doors = new Map(), tasks = new Set(), keys = new Set(), hide = shell.children.filter((m) => ['floor', 'dark'].includes(m.name)), glass = MAT.glass;
-  let yaw = 0, pitch = 0, bob = 0, job = null, locked = false, queued = null, room = null, glide = 0, fov = 62, scripted = null, muteRoom = false;
+  let yaw = 0, pitch = 0, bob = 0, job = null, locked = false, queued = null, room = null, glide = 0, fov = 62, scripted = null, muteRoom = false, here = null;
 
   const ring = new THREE.Mesh(new THREE.RingGeometry(0.2, 0.27, 40).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#fff', transparent: true, opacity: 0.9, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 })); ring.renderOrder = 3; ring.visible = false; scene.add(ring);
 
@@ -71,12 +75,12 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   async function fetchFloor(i) {
     const name = FLOORS[i].name; if (!isLoaded(i)) caption(`กำลังเตรียม${name}`, 'กำลังโหลดห้องและแสงประมาณ 3 MB');
     const d = await loadFloor(i);
-    if (!doors.has(i)) { const q = floorDoors(d.meta); d.group.add(q.g); doors.set(i, q); } return d;
+    if (!doors.has(i)) { const q = floorDoors(d); d.group.add(q.g); doors.set(i, q); } return d;
   }
   function show(d) {
     if (S.data) { scene.remove(S.data.group); mirrorScene.remove(S.data.mirror); }
     S.data = d; S.floor = d ? d.i : -1; if (!d) return; scene.add(d.group); mirrorScene.add(d.mirror); d.reflect(S.reflect ? 1 : 0); P.y = LEVEL[d.i];
-    const q = doors.get(d.i); [...Object.values(q.rooms), ...q.lifts].forEach((s) => { s.want = 0; s.set(0); }); room = undefined; list(); onFloor(d.i);
+    const q = doors.get(d.i); [...q.rooms, ...q.lifts].forEach((s) => { s.want = 0; s.set(0); }); room = undefined; list(); onFloor(d.i);
   }
 
   // ── เคลื่อนที่ ──
@@ -95,14 +99,15 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   function pose(x, z, l) { P.x = x; P.z = z; if (l) { yaw = face(l[0], l[2]); pitch = Math.atan2(l[1] - P.y - EYE, Math.hypot(l[0] - x, l[2] - z)); } }
 
   async function ride(j, i) { // เดินไปหน้าลิฟต์ เข้า ปิดประตู เปลี่ยนชั้น เปิด เดินออก
-    const lx = S.data.meta.lifts.reduce((a, b) => (Math.abs(b - P.x) < Math.abs(a - P.x) ? b : a)), li = S.data.meta.lifts.indexOf(lx), next = fetchFloor(i); next.catch(() => {});
-    caption(`ไป${FLOORS[i].name}`, 'เดินไปขึ้นลิฟต์กลางอาคาร'); await walkPath(j, S.data.nav.path([P.x, P.z], [lx, LIFT_OUT]), 3.4); if (!alive(j)) return;
-    j.free = false; await turn(j, 0, 0); if (!alive(j)) return; const from = doors.get(S.floor).lifts[li]; from.want = 1; await anim(j, 0.75, () => {}); if (!alive(j)) return;
-    locked = true; await walkPath(j, [[P.x, P.z], [lx, -13.6], [lx, LIFT_IN]], 1.9); await turn(j, Math.PI, 0, 0.9); from.want = 0; await anim(j, 0.95, () => {});
+    const all = liftsOf(S.data.meta), li = all.reduce((b, q, k) => (Math.hypot(q.x - P.x, q.z - P.z) < Math.hypot(all[b].x - P.x, all[b].z - P.z) ? k : b), 0), L = all[li], next = fetchFloor(i); next.catch(() => {});
+    caption(`ไป${FLOORS[i].name}`, S.data.meta.real ? 'เดินไปขึ้นลิฟต์ที่โถงบันได' : 'เดินไปขึ้นลิฟต์กลางอาคาร'); await walkPath(j, S.data.nav.path([P.x, P.z], L.out), 3.4); if (!alive(j)) return;
+    j.free = false; await turn(j, L.a, 0); if (!alive(j)) return; const from = doors.get(S.floor).lifts[li]; from.want = 1; await anim(j, 0.75, () => {}); if (!alive(j)) return;
+    locked = true; await walkPath(j, [[P.x, P.z], L.sill, L.in], 1.9); await turn(j, L.a + Math.PI, 0, 0.9); from.want = 0; await anim(j, 0.95, () => {});
     const d = await next; if (!j.on) return;
     const a = S.floor, n = Math.abs(i - a); caption(`${FLOORS[a].name}`, i > a ? 'ลิฟต์กำลังขึ้น' : 'ลิฟต์กำลังลง');
     await anim(j, 0.7 + 0.6 * n, (k) => { const q = a + Math.round((i - a) * k); $('name').textContent = FLOORS[q].name; S.shake = Math.sin(Math.PI * k) * 0.004; }); S.shake = 0; if (!j.on) return;
-    show(d); const to = doors.get(i).lifts[li]; to.want = 1; await anim(j, 0.75, () => {}); await walkPath(j, [[P.x, P.z], [lx, LIFT_OUT]], 1.9); if (!j.on) return; [P.x, P.z] = [lx, LIFT_OUT]; to.want = 0; locked = false; if (queued || j.last) j.on = false;
+    show(d); const M = liftsOf(d.meta)[Math.min(li, d.meta.lifts.length - 1)], to = doors.get(i).lifts[Math.min(li, d.meta.lifts.length - 1)]; [P.x, P.z] = M.in; yaw += M.a - L.a; /* ภายในตู้เหมือนกันทุกชั้น จึงย้ายตำแหน่งได้โดยไม่เห็น */
+    to.want = 1; await anim(j, 0.75, () => {}); await walkPath(j, [[P.x, P.z], M.out], 1.9); if (!j.on) return; [P.x, P.z] = M.out; to.want = 0; locked = false; if (queued || j.last) j.on = false;
   }
   async function jump(j, i, x, z, l) { await fade(1); if (!j.on) return fade(0); const d = await fetchFloor(i); if (!j.on) return fade(0); locked = false; if (S.data !== d) show(d); else P.y = LEVEL[i]; inside(true); scripted = null; pose(x, z, l); j.rush = false; await fade(0); }
   async function goRoom(j, i, k) {
@@ -113,10 +118,11 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
     skip(null); return j.on;
   }
   async function goFloor(j, i) {
-    if (S.floor === i) return; const x = 0; if (!calm) { skip('ข้ามไปถึงเลย'); await ride(j, i); }
-    if (j.on && (calm || j.rush)) await jump(j, i, x, LIFT_OUT, [x, LEVEL[i] + EYE, -20]);
-    if (j.on && !calm) { const l = P.x < 0 ? -3.1 : 3.1; await lookAt(j, [l, P.y + 1.6, -13.9]); } skip(null);
+    if (S.floor === i) return; if (!calm) { skip('ข้ามไปถึงเลย'); await ride(j, i); }
+    if (j.on && (calm || j.rush)) await arrive(j, i);
+    if (j.on && !calm && !S.data.meta.real) { const l = P.x < 0 ? -3.1 : 3.1; await lookAt(j, [l, P.y + 1.6, -13.9]); } skip(null);
   }
+  async function arrive(j, i) { const m = (await fetchFloor(i)).meta, [L] = liftsOf(m); return m.real ? jump(j, i, ...L.out, [L.out[0] * 2 - L.x, LEVEL[i] + EYE, L.out[1] * 2 - L.z]) : jump(j, i, 0, L.out[1], [0, LEVEL[i] + EYE, -20]); }
 
   // ── เข้าอาคาร ──
   function inside(v) { S.inside = v; document.documentElement.classList.toggle('inside', v); v ? uniforms.uCap.value.setRGB(0.02, 0.022, 0.025) : uniforms.uCap.value.setRGB(0.3, 0.105, 0.04); hide.forEach((m) => { m.visible = !v; }); if (v) { glass.opacity = 0.07; cam.near = 0.07; } else cam.near = 0.3; cam.updateProjectionMatrix(); }
@@ -142,7 +148,7 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   }
   const touch = matchMedia('(pointer: coarse)').matches;
   function hello() { room = 'A'; mark(); muteRoom = true; caption('ยินดีต้อนรับสู่โถงชั้น 1', touch ? 'แตะพื้นเพื่อเดินไปจุดนั้น ลากเพื่อมองรอบตัว หรือเลือกแผนกจากผัง' : 'คลิกพื้นเพื่อเดินไปจุดนั้น ลากเพื่อมองรอบตัว ใช้ปุ่มลูกศรเดินได้ หรือเลือกแผนกจากผัง'); }
-  function enterAt(i) { begin(); entrance.want = 0; return run(async (j) => { scripted = { p: cam.position.clone(), t: new THREE.Vector3(1, LEVEL[i], -12) }; await jump(j, i, 0, LIFT_OUT, [0, LEVEL[i] + EYE, -20]); scripted = null; }); }
+  function enterAt(i) { begin(); entrance.want = 0; return run(async (j) => { scripted = { p: cam.position.clone(), t: new THREE.Vector3(1, LEVEL[i], -12) }; await arrive(j, i); scripted = null; }); }
   async function leave() {
     if (!S.on) return; self.speechSynthesis?.cancel(); await fade(1); S.on = false; if (job) job.on = false; locked = false; queued = null; flush(); keys.clear(); skip(null); scripted = null; show(null); inside(false); ring.visible = false; entrance.want = 0; entrance.set(0);
     Object.assign(glass, { transparent: false, opacity: 1, depthWrite: true, needsUpdate: true }); setGuide(false); onExit(); fade(0);
@@ -153,9 +159,9 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
     if (!S.inside && !S.guiding) return;
     if (S.guiding) { if (locked && job) { job.last = true; self.speechSynthesis?.cancel(); setGuide(false); return; } /* อยู่ในลิฟต์: ไปถึงชั้นก่อนแล้วค่อยหยุด */ if (job) job.on = false; flush(); self.speechSynthesis?.cancel(); setGuide(false); skip(null); room = undefined; return; }
     run(async (j) => {
-      const order = ['A', 'B', 'C', 'E', 'G', 'F', 'D']; let i = S.floor, n = room && room !== 'A' ? order.indexOf(room) : 0;
-      for (; i < 4 && j.on; i++, n = 0) for (; n < order.length && j.on; n++) {
-        const k = order[n]; if (!(await goRoom(j, i, k))) return; const r = S.data.meta.rooms[k]; caption(r.name, r.text); skip(n < 6 ? 'ไปแผนกถัดไป' : i < 3 ? `ขึ้น${FLOORS[i + 1].name}` : null);
+      const orderOf = (q) => (q === 0 ? KEYS : 'ABCEGFD'); /* ชั้น 1 เรียงตามผังจริง */ let i = S.floor, n = Math.max(0, room && room !== 'A' ? orderOf(i).indexOf(room) : 0);
+      for (; i < 4 && j.on; i++, n = 0) for (const order = orderOf(i); n < order.length && j.on; n++) {
+        const k = order[n]; if (!(await goRoom(j, i, k))) return; const r = S.data.meta.rooms[k]; caption(r.name, r.text); skip(n < order.length - 1 ? 'ไปแผนกถัดไป' : i < 3 ? `ขึ้น${FLOORS[i + 1].name}` : null);
         const y0 = yaw; let t = 0; if (!calm) task(j, (dt) => { t += dt; if (!j.free) yaw = y0 + Math.sin(t * 0.32) * 0.42; return j.talkDone; }); j.talkDone = false; await narrate(r.name, r.text, j); j.talkDone = true; j.rush = false; await new Promise((q) => setTimeout(q, 60));
       }
       if (j.on) caption('ครบทุกแผนกแล้ว', 'ขอบคุณที่มาเยี่ยมชมครับ เดินต่อเองได้ หรือกดออกจากอาคารเพื่อกลับไปด้านนอก');
@@ -165,14 +171,14 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   // ── ผังและรายชื่อแผนก ──
   const map = $('map'), mx = map.getContext('2d'), VX = -20.6, VZ = -32.4, VS = 36.4; let base = null, drawn = '';
   function list() {
-    const m = S.data.meta; $("planname").textContent = `${FLOORS[S.floor].name}\n${m.theme}`;
+    const m = S.data.meta; $('plannote').textContent = m.real ? 'ชั้นนี้จำลองจากวิดีโอจริง' : 'ชั้นนี้ยังเป็นผังสมมุติ รอข้อมูลจริง'; $("planname").textContent = `${FLOORS[S.floor].name}\n${m.theme}`;
     $('rooms').innerHTML = [...KEYS].map((k, i) => `<li><button data-k="${k}"><b style="background:${m.rooms[k].accent}">${i + 1}</b>${m.rooms[k].name}</button></li>`).join('');
     const px = 520, c = (base = document.createElement('canvas')); c.width = c.height = px; const x = c.getContext('2d'), u = (v) => ((v - VX) / VS) * px, w = (v) => ((v - VZ) / VS) * px;
     const poly = () => { x.beginPath(); m.poly.forEach(([a, b], i) => (i ? x.lineTo(u(a), w(b)) : x.moveTo(u(a), w(b)))); x.closePath(); }; poly(); x.fillStyle = '#e9ebed'; x.fill(); x.save(); poly(); x.clip();
     x.font = '700 30px "Bai Jamjuree",sans-serif'; x.textAlign = 'center'; x.textBaseline = 'middle';
     [...KEYS].forEach((k, i) => { const r = m.rooms[k], [a, b, p, q] = r.rect; x.fillStyle = '#fff'; x.fillRect(u(a), w(p), u(b) - u(a), w(q) - w(p)); x.globalAlpha = 0.16; x.fillStyle = r.accent; x.fillRect(u(a), w(p), u(b) - u(a), w(q) - w(p)); x.globalAlpha = 1; x.strokeStyle = '#59606b'; x.lineWidth = 3; x.strokeRect(u(a), w(p), u(b) - u(a), w(q) - w(p)); x.fillStyle = '#23272f'; x.fillText(i + 1, u((a + b) / 2 + (k === 'F' ? 1.5 : 0)), w((p + q) / 2)); });
-    x.fillStyle = '#59606b'; x.fillRect(u(-4), w(-21), u(4) - u(-4), w(-14) - w(-21)); x.fillStyle = '#fff'; x.font = '600 22px Anuphan,"Noto Sans Thai",sans-serif'; x.fillText('ลิฟต์', u(0), w(-17.5));
-    x.fillStyle = '#e9ebed'; for (const k of KEYS) { const g = m.rooms[k].gate; if (g) { const s = Math.abs(Math.sin(g[2])) > 0.5; x.fillRect(u(g[0]) - (s ? 4 : 13), w(g[1]) - (s ? 13 : 4), s ? 8 : 26, s ? 26 : 8); } }
+    x.font = '600 22px Anuphan,"Noto Sans Thai",sans-serif'; const [L] = liftsOf(m), bx = m.real ? [L.x - 0.9, L.x + 0.9, L.z + 0.1, L.z + 2.1] : [-4, 4, -21, -14]; x.fillStyle = '#59606b'; x.fillRect(u(bx[0]), w(bx[2]), u(bx[1]) - u(bx[0]), w(bx[3]) - w(bx[2])); x.fillStyle = m.real ? '#59606b' : '#fff'; x.fillText('ลิฟต์', u((bx[0] + bx[1]) / 2), w(m.real ? bx[3] + 0.8 : -17.5));
+    x.fillStyle = '#e9ebed'; for (const g of m.doors?.map((q) => q.gate) ?? [...KEYS].map((k) => m.rooms[k].gate)) { if (g) { const s = Math.abs(Math.sin(g[2])) > 0.5; x.fillRect(u(g[0]) - (s ? 4 : 13), w(g[1]) - (s ? 13 : 4), s ? 8 : 26, s ? 26 : 8); } }
     x.restore(); poly(); x.strokeStyle = '#3a414d'; x.lineWidth = 5; x.stroke(); drawn = ''; mark();
   }
   function plan() {
@@ -182,16 +188,16 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   }
   function mark() { for (const b of $('rooms').querySelectorAll('button')) b.toggleAttribute('aria-current', b.dataset.k === room); }
   $('rooms').onclick = (e) => { const b = e.target.closest('button'); if (b) go(S.floor, b.dataset.k); };
-  map.onclick = (e) => { const r = map.getBoundingClientRect(), x = VX + ((e.clientX - r.left) / r.width) * VS, z = VZ + ((e.clientY - r.top) / r.height) * VS, m = S.data?.meta; if (!m) return; const k = [...KEYS].find((q) => { const [a, b, c, d] = m.rooms[q].rect; return x > a && x < b && z > c && z < d; }); if (k) go(S.floor, k); };
+  map.onclick = (e) => { const r = map.getBoundingClientRect(), x = VX + ((e.clientX - r.left) / r.width) * VS, z = VZ + ((e.clientY - r.top) / r.height) * VS, m = S.data?.meta; if (!m) return; const k = [...KEYS].find((q) => inRect(m.rooms[q].rect, x, z)); if (k) go(S.floor, k); };
   const go = (i, k) => { if (S.inside || locked) { shut(); return run((j) => goRoom(j, i, k).then(() => { if (j.on) say(true); })); } };
   const shut = () => { if (innerWidth < 1081) togglePlan(false); };
   function togglePlan(v = !document.documentElement.classList.contains('plan')) { document.documentElement.classList.toggle('plan', v); $('planbtn').setAttribute('aria-expanded', v); drawn = ''; }
   $('planbtn').onclick = () => togglePlan();
 
   function say(force) {
-    const m = S.data?.meta; if (!m || locked || scripted) return; const k = [...KEYS].find((q) => { const [a, b, c, d] = m.rooms[q].rect; return P.x > a && P.x < b && P.z > c && P.z < d; }) ?? null;
-    if (k === room && !force) return; if (k !== room) muteRoom = false; room = k; mark(); if (muteRoom && !force) return;
-    if (k) caption(m.rooms[k].name, m.rooms[k].text); else if (!job || !job.guide) caption(`โถงทางเดิน ${FLOORS[S.floor].name}`, m.theme);
+    const m = S.data?.meta; if (!m || locked || scripted) return; const at = [...KEYS].find((q) => Math.hypot(P.x - m.rooms[q].stop[0], P.z - m.rooms[q].stop[1]) < 0.5) /* จุดยืนชมของห้องนั้น */, spot = at ? null : m.areas?.find((q) => inRect(q.rect, P.x, P.z)), k = at ?? (spot?.first ? null : [...KEYS].find((q) => inRect(m.rooms[q].rect, P.x, P.z)) ?? null), was = here; here = spot;
+    if (k === room && (k || spot?.name === was?.name) && !force) return; if (k !== room) muteRoom = false; room = k; mark(); if (muteRoom && !force) return;
+    if (k) caption(m.rooms[k].name, m.rooms[k].text); else if (!job || !job.guide) spot ? caption(spot.name, spot.text) : caption(`โถงทางเดิน ${FLOORS[S.floor].name}`, m.theme);
   }
 
   // ── ควบคุม ──
@@ -225,7 +231,7 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
       let fx = 0, fz = 0, t = 0; for (const k of keys) { const m = MOVE[k]; if (typeof m === 'number') t += m; else { fx += m[0]; fz += m[1]; } }
       yaw += t * dt * 1.7; let v = fz * dt * 2.9; if (Math.abs(glide) > 0.01) { const g = glide * Math.min(1, dt * 5); glide -= g; v += g; } if (v || fx) { const s = fx * dt * 2.4, sy = Math.sin(yaw), cy = Math.cos(yaw); tryMove(-sy * v + cy * s, -cy * v - sy * s); bob += Math.abs(v); }
     }
-    if (S.data) { const q = doors.get(S.floor); for (const k in q.rooms) { const g = S.data.meta.rooms[k].gate, s = q.rooms[k]; s.want = Math.hypot(P.x - g[0], P.z - g[1]) < 3.1 ? 1 : 0; s.update(dt); } q.lifts.forEach((s) => s.update(dt)); }
+    if (S.data) { const q = doors.get(S.floor); for (const s of q.rooms) { s.want = Math.hypot(P.x - s.at[0], P.z - s.at[1]) < 3.1 ? 1 : 0; s.update(dt); } q.lifts.forEach((s) => s.update(dt)); }
     const f = S.inside || scripted ? clamp(2 * Math.atan(Math.tan(0.82) / cam.aspect) * 57.3, 62, 80) : 42; if (Math.abs(f - fov) > 0.01 || Math.abs(cam.fov - fov) > 0.01) { fov += (f - fov) * (calm ? 1 : 1 - Math.exp(-dt * 1.6)); cam.fov = fov; cam.updateProjectionMatrix(); }
     if (scripted) { cam.position.copy(scripted.p); cam.lookAt(scripted.t); if (S.inside) { P.x = scripted.p.x; P.z = scripted.p.z; } }
     else { cam.position.set(P.x, P.y + EYE + (calm ? 0 : Math.sin(bob * 4.4) * 0.012 + (S.shake || 0) * Math.sin(now * 0.05)), P.z); cam.rotation.set(pitch, yaw, 0, 'YXZ'); say(); plan(); }

@@ -5,13 +5,13 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__))); sys.path.ins
 import bpy  # ต้องมาก่อน mathutils
 import numpy as np
 from geo import Geo, lin
-import furniture as fu
+import furniture as fu, floor1
 pi = math.pi
 ap = argparse.ArgumentParser(); ap.add_argument('dump'); ap.add_argument('--floor', type=int); ap.add_argument('--size', type=int, default=2048); ap.add_argument('--spp', type=int, default=40); ap.add_argument('--vspp', type=int, default=72)
 ap.add_argument('--preview', nargs=2, action='append', default=[]); ap.add_argument('--no-bake', action='store_true'); ap.add_argument('--blend'); A = ap.parse_args()
 PLAN = json.load(open(f'{ROOT}/data/rooms.json')); WINS = json.load(open(f'{A.dump}/meta.json'))['windows']
 LV = [1.3, 5.5, 9.5, 13.5]; H = 3.3; DH = 2.5
-PAINT, TILE, CEIL, SLAT, STONE, CARPET, VINYL = range(7)
+PAINT, TILE, CEIL, SLAT, STONE, CARPET, VINYL, FLATC, LAM = range(9)  # ต้องตรงกับ js/interior.js
 XR, XL, ZB = 15.2, -19.7, -31.7
 FR = [dict(ax0=-15.7, ax1=-1.68, az=-3.3, bz=-0.3, bx=-1.68), dict(ax0=-16.25, ax1=-2.35, az=3.1, bz=-1.95, bx=-2.2), dict(ax0=-16.25, ax1=-2.35, az=3.1, bz=-1.95, bx=-2.2), dict(ax0=-15.65, ax1=-3.05, az=0.6, bz=0.0, bx=-3.05)]
 LIFTX = (-1.4, 1.4)
@@ -20,7 +20,7 @@ PIER = [[(14.55, 15.2, -1.4, -0.3), _P], [_P, _Q], [_P, _Q], [_P]]  # เสา�
 
 class Arch:
     """ผนัง พื้น ฝ้า: ทุกหน้าเป็นสี่เหลี่ยม มีที่ของตัวเองบนแผ่นแสง"""
-    def __init__(self): self.q = []; self.poly = []; self.charts = []
+    def __init__(self): self.q = []; self.poly = []; self.charts = []; self.free = []  # free = แผ่นรูปอิสระ (จุด 4 จุด, ที่บนแผ่นแสง, ทิศผิว, ชนิด, สี, แผ่น)
     def chart(self, w, h): self.charts.append((w, h)); return len(self.charts) - 1
     def quad(self, o, u, v, kind, color, dens=1.0, chart=None):
         """chart = (แผ่น, s0, s1, t0, t1) ให้หลายชิ้นของผนังเดียวกันใช้แผ่นแสงร่วมกัน จึงไม่มีรอยต่อ"""
@@ -50,6 +50,9 @@ def cells(L, H0, H1, ops):
     return out
 
 class Floor:
+    curtains, home, core_box, lifts, areas, doors, led_e, pane = True, (0, -12.6), True, list(LIFTX), None, None, 13, 1.1
+    def skip(s, w): return False
+
     def __init__(s, n):
         s.n, s.y = n, LV[n]; s.R = PLAN['floors'][n]['rooms']; s.f = FR[n]; s.arch, s.g, s.led, s.cur, s.glass, s.signs, s.rooms, s.walls = Arch(), Geo(), Geo(), Geo(), [], [], {}, []
         for q in (s.g, s.led, s.cur): q.T = np.array([0, s.y + (0.021 if q is s.g else 0), 0.0])
@@ -66,6 +69,7 @@ class Floor:
             P, Q = np.array(P), np.array(Q); d = Q - P; L = np.linalg.norm(d); d = d / L; n = np.array([-d[1], d[0]]) * -1  # หันเข้าในอาคาร
             ops = []
             for w in WINS:
+                if s.skip(w): continue
                 a, b = np.array(w['a']), np.array(w['b']); e = b - a; e = e / np.linalg.norm(e)
                 if abs(abs(e @ d) - 1) > 0.004: continue
                 u0, u1 = sorted(((a - P) @ d, (b - P) @ d)); off = -(a - P) @ n; y0, y1 = max(w['y0'] - s.y, 0.0), min(w['y1'] - s.y, H - 0.12)
@@ -78,8 +82,9 @@ class Floor:
             for a, b, c, e in cells(L, 0, H, ops): s.arch.quad(V3(b, c), D3(a - b), (0, e - c, 0), PAINT, '#ecebe6', 1, (ci, b / L, a / L, c / H, e / H))
             for u0, u1, y0, y1, kind, off in ops:
                 O = lambda w: (-n[0] * w, 0, -n[1] * w); k = '#e3e1da'
-                s.arch.quad(V3(u0, y0), O(off), (0, y1 - y0, 0), PAINT, k); s.arch.quad(V3(u1, y0, off), tuple(-q for q in O(off)), (0, y1 - y0, 0), PAINT, k)
-                s.arch.quad(V3(u0, y1), O(off), D3(u1 - u0), PAINT, k); s.arch.quad(V3(u1, y0), O(off), D3(u0 - u1), STONE, '#d8d6cf')
+                s.arch.quad(V3(u0, y0, off), tuple(-q for q in O(off)), (0, y1 - y0, 0), PAINT, k); s.arch.quad(V3(u1, y0), O(off), (0, y1 - y0, 0), PAINT, k)
+                s.arch.quad(V3(u1, y1), O(off), D3(u0 - u1), PAINT, k); s.arch.quad(V3(u0, y0), O(off), D3(u1 - u0), STONE, '#d8d6cf')
+                if not s.curtains: continue
                 if kind == 'teal': s.curtain(V3, u0, u1, 0.02 if y0 < .5 else y0, y1, max(0.03, min(off - 0.13, 0.16)), n)
                 elif u1 - u0 > 1.4 and y0 > 0.2:  # หน้าต่างใส: ม่านรวบสองข้าง
                     w = min(0.45, (u1 - u0) * .16); s.curtain(V3, u0, u0 + w, y0 - .1, y1, 0.02, n, 1.9); s.curtain(V3, u1 - w, u1, y0 - .1, y1, 0.02, n, 1.9)
@@ -109,7 +114,7 @@ class Floor:
         for p, q, c, d, k in ops:
             if k == 'glass':
                 s.glass.append([p, s.y + c, z0, q, s.y + d, z0] if ax else [x0, s.y + c, p, x0, s.y + d, q])
-                for m in np.linspace(p, q, 1 + max(1, round((q - p) / 1.1))): B(max(p, m - .025), min(q, m + .025), c, d)
+                for m in np.linspace(p, q, 1 + max(1, round((q - p) / s.pane))): B(max(p, m - .025), min(q, m + .025), c, d)
                 B(p, q, c, c + 0.06); B(p, q, d - 0.05, d)
             elif k == 'open' and d < 2.6: w = th / 2 + .012; B(p - .05, p + .01, 0, d + .05, w); B(q - .01, q + .05, 0, d + .05, w); B(p, q, d - .01, d + .05, w)
 
@@ -430,9 +435,10 @@ class Floor:
         ok &= d > clear
         for x0, x1, z0, z1 in s.walls: ok &= dist([(x0, z0), (x1, z0), (x1, z1), (x0, z1)], P) > clear
         for b in s.g.blocks: ok &= dist(b, P) > clear * .75
-        ok &= ~((abs(P[:, 0]) < 4) & (P[:, 1] < -14) & (P[:, 1] > -21)); ok = ok.reshape(nz, nx)
+        if s.core_box: ok &= ~((abs(P[:, 0]) < 4) & (P[:, 1] < -14) & (P[:, 1] > -21))
+        ok = ok.reshape(nz, nx)
         from scipy import ndimage as nd  # เหลือเฉพาะพื้นที่ที่เดินถึงกันจากหน้าลิฟต์
-        lab, _ = nd.label(ok); home = lab[int((-12.6 - Z0) / res), int((0 - X0) / res)]; ok = lab == home; s.ok = ok; s.lab = (X0, Z0, res)
+        lab, _ = nd.label(ok); home = lab[int((s.home[1] - Z0) / res), int((s.home[0] - X0) / res)]; ok = lab == home; s.ok = ok; s.lab = (X0, Z0, res)
         for k, r in s.rooms.items():
             i, j = int((r['stop'][1] - Z0) / res), int((r['stop'][0] - X0) / res); r['reach'] = bool(ok[max(0, i - 3):i + 4, max(0, j - 3):j + 4].any())
         return dict(x0=X0, z0=Z0, res=res, nx=nx, nz=nz, bits=base64.b64encode(np.packbits(ok.ravel()).tobytes()).decode())
@@ -465,7 +471,10 @@ def arch_arrays(ar, S):
         o, u, v = q[:3]; ch = q[5]; nm = np.cross(u, v); nm = nm / np.linalg.norm(nm)
         for a, b in ((0, 0), (1, 0), (1, 1), (0, 1)): V.append(o + u * a + v * b); N.append(nm); U.append(uv(slot[ch[0]], ch[1] + a * (ch[2] - ch[1]), ch[3] + b * (ch[4] - ch[3])) if ch else (0, 0)); C.append(q[4]); K.append(q[3])
         F += [[n, n + 1, n + 2], [n, n + 2, n + 3]]; n += 4
-    nf = len(F); floorF = []
+    for vs, us, nm, kind, col, ch in ar.free:
+        for p, w in zip(vs, us): V.append(p); N.append(nm); U.append(uv(slot[ch], *w)); C.append(col); K.append(kind)
+        a, b, c, d = (np.array(p, float) for p in vs); up = np.cross(b - a, c - a) + np.cross(c - a, d - a); F += [[n, n + 1, n + 2], [n, n + 2, n + 3]] if up @ np.array(nm) > 0 else [[n, n + 2, n + 1], [n, n + 3, n + 2]]; n += 4
+    floorF = []
     from mathutils.geometry import tessellate_polygon; from mathutils import Vector
     for i, (poly, (x0, x1, z0, z1), y, kind, col, up) in enumerate(ar.poly):
         for x, z in poly: V.append((x, y, z)); N.append((0, up, 0)); U.append(uv(slot[np_ + i], (x - x0) / (x1 - x0), (z - z0) / (z1 - z0))); C.append(col); K.append(kind)
@@ -477,9 +486,11 @@ def arch_arrays(ar, S):
 def main():
     todo = [A.floor - 1] if A.floor else range(4)
     for n in todo:
-        fl = Floor(n); nav = fl.nav(); av = arch_arrays(fl.arch, A.size); fv = fl.g.arrays()
+        fl = floor1.make(globals())() if n == 0 else Floor(n); nav = fl.nav(); av = arch_arrays(fl.arch, A.size); fv = fl.g.arrays()
         print(f'ชั้น {n + 1}: เฟอร์นิเจอร์ {len(fv[0])} จุด {len(fv[4])} สามเหลี่ยม, ป้าย {len(fl.signs)}'); bad = [k for k, r in fl.rooms.items() if not r['reach']]
         if bad: print('  !! เดินเข้าไม่ถึง', bad)
-        meta = dict(n=n + 1, y=LV[n], h=H, theme=PLAN['floors'][n]['theme'], rooms=fl.rooms, signs=fl.signs, glass=[[round(float(q), 3) for q in g] for g in fl.glass], nav=nav, lifts=list(LIFTX), poly=[[round(float(q), 2) for q in p] for p in fl.poly])
+        meta = dict(n=n + 1, y=LV[n], h=H, theme=PLAN['floors'][n]['theme'], rooms=fl.rooms, signs=fl.signs, glass=[[round(float(q), 3) for q in g] for g in fl.glass], nav=nav, lifts=fl.lifts, areas=fl.areas or [], poly=[[round(float(q), 2) for q in p] for p in fl.poly])
+        if fl.doors: meta['doors'] = fl.doors
+        if PLAN['floors'][n].get('real'): meta['real'] = True
         import bake; bake.run(A, n, fl, av, fv, meta, ROOT)
 main()
