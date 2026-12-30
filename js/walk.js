@@ -102,7 +102,7 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
     const d = await next; if (!j.on) return;
     const a = S.floor, n = Math.abs(i - a); caption(`${FLOORS[a].name}`, i > a ? 'ลิฟต์กำลังขึ้น' : 'ลิฟต์กำลังลง');
     await anim(j, 0.7 + 0.6 * n, (k) => { const q = a + Math.round((i - a) * k); $('name').textContent = FLOORS[q].name; S.shake = Math.sin(Math.PI * k) * 0.004; }); S.shake = 0; if (!j.on) return;
-    show(d); const to = doors.get(i).lifts[li]; to.want = 1; await anim(j, 0.75, () => {}); await walkPath(j, [[P.x, P.z], [lx, LIFT_OUT]], 1.9); if (!j.on) return; to.want = 0; locked = false; if (queued) j.on = false;
+    show(d); const to = doors.get(i).lifts[li]; to.want = 1; await anim(j, 0.75, () => {}); await walkPath(j, [[P.x, P.z], [lx, LIFT_OUT]], 1.9); if (!j.on) return; [P.x, P.z] = [lx, LIFT_OUT]; to.want = 0; locked = false; if (queued || j.last) j.on = false;
   }
   async function jump(j, i, x, z, l) { await fade(1); if (!j.on) return fade(0); const d = await fetchFloor(i); if (!j.on) return fade(0); locked = false; if (S.data !== d) show(d); else P.y = LEVEL[i]; inside(true); scripted = null; pose(x, z, l); j.rush = false; await fade(0); }
   async function goRoom(j, i, k) {
@@ -151,7 +151,7 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   // ── ไกด์พาเดินครบทุกแผนก ──
   function guide() {
     if (!S.inside && !S.guiding) return;
-    if (S.guiding) { if (job) job.on = false; flush(); self.speechSynthesis?.cancel(); setGuide(false); skip(null); room = undefined; return; }
+    if (S.guiding) { if (locked && job) { job.last = true; self.speechSynthesis?.cancel(); setGuide(false); return; } /* อยู่ในลิฟต์: ไปถึงชั้นก่อนแล้วค่อยหยุด */ if (job) job.on = false; flush(); self.speechSynthesis?.cancel(); setGuide(false); skip(null); room = undefined; return; }
     run(async (j) => {
       const order = ['A', 'B', 'C', 'E', 'G', 'F', 'D']; let i = S.floor, n = room && room !== 'A' ? order.indexOf(room) : 0;
       for (; i < 4 && j.on; i++, n = 0) for (; n < order.length && j.on; n++) {
@@ -215,7 +215,7 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   const MOVE = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0], ArrowLeft: 1, ArrowRight: -1, KeyQ: 1, KeyE: -1 };
   addEventListener('keydown', (e) => { if (!S.on || !S.inside || e.ctrlKey || e.metaKey || e.altKey || !(e.code in MOVE)) return; e.preventDefault(); keys.add(e.code); if (!locked) stop(); });
   addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-  const stop = () => { if (job) { job.on = false; flush(); self.speechSynthesis?.cancel(); room = undefined; } ring.visible = false; };
+  const stop = () => { if (job && !locked) { job.on = false; flush(); self.speechSynthesis?.cancel(); room = undefined; } ring.visible = false; };
   const tryMove = (dx, dz) => { const n = S.data.nav; if (!n.can(P.x, P.z)) { const q = n.near(P.x, P.z); if (q) { P.x += (q[0] - P.x) * 0.3; P.z += (q[1] - P.z) * 0.3; } return; } if (n.can(P.x + dx, P.z + dz)) { P.x += dx; P.z += dz; } else if (n.can(P.x + dx, P.z)) P.x += dx; else if (n.can(P.x, P.z + dz)) P.z += dz; };
 
   function update(dt, now) {
