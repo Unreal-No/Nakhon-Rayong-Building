@@ -42,12 +42,14 @@ async function start() {
 
   // ── ขนาดจอ ──
   let ratio = Math.min(devicePixelRatio, innerWidth < 800 ? 1.75 : 2);
+  let lift = 0; // จอมือถือ: ยกภาพขึ้นให้อาคารพ้นการ์ดข้อมูล (สัดส่วนของความสูงจอ)
+  const shift = () => { const w = stage.clientWidth, h = stage.clientHeight; lift ? cam.setViewOffset(w, h, 0, h * lift, w, h) : cam.clearViewOffset(); };
   function resize() {
     const w = stage.clientWidth, h = stage.clientHeight; if (!w || !h) return;
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); cam.aspect = w / h;
     // จอแนวตั้ง: ขยายมุมกล้องให้เห็นตัวอาคารครบ
     if (mode !== 'walk') cam.fov = clamp(2 * Math.atan(Math.tan((56 * Math.PI) / 360) / cam.aspect) * 57.3, 42, 72);
-    cam.updateProjectionMatrix();
+    cam.updateProjectionMatrix(); shift();
   }
   new ResizeObserver(resize).observe(stage); resize();
 
@@ -148,6 +150,7 @@ async function start() {
     const t = tNow(); at += (t - at) * (calm ? 1 : 1 - Math.exp(-dt * 5));
     if (Math.abs(t - at) < 1e-4) at = t;
     if (mode === 'tour') showStation(Math.round(at));
+    const up = mode === 'floors' && floor >= 0 && innerWidth <= 640 ? 0.14 : 0; if (lift !== up) { lift = mode === 'walk' || calm || Math.abs(up - lift) < 0.002 ? up : lift + (up - lift) * (1 - Math.exp(-dt * 4)); shift(); }
     if (mode === 'walk') walk.update(dt, now);
     else if (fly) {
       fly.t = Math.min(1, fly.t + (calm ? 1 : dt / 1.7)); const e = fly.t < 0.5 ? 4 * fly.t ** 3 : 1 - (2 - 2 * fly.t) ** 3 / 2;
