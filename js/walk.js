@@ -151,7 +151,7 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   // ── ไกด์พาเดินครบทุกแผนก ──
   function guide() {
     if (!S.inside && !S.guiding) return;
-    if (S.guiding) { if (job) job.on = false; flush(); self.speechSynthesis?.cancel(); setGuide(false); skip(null); return; }
+    if (S.guiding) { if (job) job.on = false; flush(); self.speechSynthesis?.cancel(); setGuide(false); skip(null); room = undefined; return; }
     run(async (j) => {
       const order = ['A', 'B', 'C', 'E', 'G', 'F', 'D']; let i = S.floor, n = room && room !== 'A' ? order.indexOf(room) : 0;
       for (; i < 4 && j.on; i++, n = 0) for (; n < order.length && j.on; n++) {
@@ -165,7 +165,7 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   // ── ผังและรายชื่อแผนก ──
   const map = $('map'), mx = map.getContext('2d'), VX = -20.6, VZ = -32.4, VS = 36.4; let base = null, drawn = '';
   function list() {
-    const m = S.data.meta; $('planname').textContent = `${FLOORS[S.floor].name} ${m.theme}`;
+    const m = S.data.meta; $("planname").textContent = `${FLOORS[S.floor].name}\n${m.theme}`;
     $('rooms').innerHTML = [...KEYS].map((k, i) => `<li><button data-k="${k}"><b style="background:${m.rooms[k].accent}">${i + 1}</b>${m.rooms[k].name}</button></li>`).join('');
     const px = 520, c = (base = document.createElement('canvas')); c.width = c.height = px; const x = c.getContext('2d'), u = (v) => ((v - VX) / VS) * px, w = (v) => ((v - VZ) / VS) * px;
     const poly = () => { x.beginPath(); m.poly.forEach(([a, b], i) => (i ? x.lineTo(u(a), w(b)) : x.moveTo(u(a), w(b)))); x.closePath(); }; poly(); x.fillStyle = '#e9ebed'; x.fill(); x.save(); poly(); x.clip();
@@ -215,7 +215,7 @@ export function createWalk({ scene, cam, renderer, shell, entrance, caption, nar
   const MOVE = { ArrowUp: [0, 1], KeyW: [0, 1], ArrowDown: [0, -1], KeyS: [0, -1], KeyA: [-1, 0], KeyD: [1, 0], ArrowLeft: 1, ArrowRight: -1, KeyQ: 1, KeyE: -1 };
   addEventListener('keydown', (e) => { if (!S.on || !S.inside || e.ctrlKey || e.metaKey || e.altKey || !(e.code in MOVE)) return; e.preventDefault(); keys.add(e.code); if (!locked) stop(); });
   addEventListener('keyup', (e) => keys.delete(e.code)); addEventListener('blur', () => keys.clear());
-  const stop = () => { if (job) { job.on = false; flush(); self.speechSynthesis?.cancel(); } ring.visible = false; };
+  const stop = () => { if (job) { job.on = false; flush(); self.speechSynthesis?.cancel(); room = undefined; } ring.visible = false; };
   const tryMove = (dx, dz) => { const n = S.data.nav; if (!n.can(P.x, P.z)) { const q = n.near(P.x, P.z); if (q) { P.x += (q[0] - P.x) * 0.3; P.z += (q[1] - P.z) * 0.3; } return; } if (n.can(P.x + dx, P.z + dz)) { P.x += dx; P.z += dz; } else if (n.can(P.x + dx, P.z)) P.x += dx; else if (n.can(P.x, P.z + dz)) P.z += dz; };
 
   function update(dt, now) {
