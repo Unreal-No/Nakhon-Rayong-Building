@@ -10,7 +10,7 @@ import { buildSite } from './site.js';
 import { buildSky } from './sky.js';
 import { loadFloor } from './interior.js';
 import { buildEntrance, createWalk } from './walk.js';
-import { createStill } from './still.js';
+import { createStill, WIDE } from './still.js';
 import { loadCast, peopleOutside } from './people.js';
 
 const $ = (id) => document.getElementById(id), clamp = THREE.MathUtils.clamp, root = document.documentElement;
@@ -56,6 +56,7 @@ async function start() {
     renderer.setPixelRatio(ratio); renderer.setSize(w, h, false); cam.aspect = w / h;
     // จอแนวตั้ง: ขยายมุมกล้องให้เห็นตัวอาคารครบ
     if (mode !== 'walk') cam.fov = clamp(2 * Math.atan(Math.tan((56 * Math.PI) / 360) / cam.aspect) * 57.3, 42, 72);
+    if (mode !== 'walk' && cam.aspect > WIDE && cam.aspect < 2.75) cam.fov = 2 * Math.atan((Math.tan((21 * Math.PI) / 180) * WIDE) / cam.aspect) * 57.2958; // จอกว้างมาก: ซูมเข้านิด ให้ภาพเรนเดอร์ยังคลุมเต็มจอ (มือถือแนวนอนแบนเกินไป ใช้ฉากสดแทน)
     cam.updateProjectionMatrix(); shift();
   }
   new ResizeObserver(resize).observe(stage); resize();

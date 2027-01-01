@@ -21,7 +21,7 @@ export function buildSite() {
   for (let i = 0; i < 260; i++) { const a = R() * 6.2832, r = 320 + R() * 190; far.push([i % 2 ? 'farA' : 'farB', Math.cos(a) * r, Math.sin(a) * r, 0.7 + R() * 0.6, 1.1 + R() * 0.9, R() * 6.28, 0.7 + R() * 0.3]); }
   // ไกลออกไปใช้ต้นแบบเบา (ใบน้อยลงแต่ใหญ่ขึ้น) และไม่ต้องทอดเงา ตอนส่งฉากให้ Blender ใช้ต้นเต็มทั้งหมด
   const full = new URLSearchParams(location.search).has('dump'), lod = full ? 1e9 : innerWidth < 800 ? 85 : 130, r = (t) => Math.hypot(t[1], t[2] + 10), mid = far.filter((t) => r(t) < lod);
-  g.add(plant(mid.filter((t) => r(t) < 75)), plant(mid.filter((t) => r(t) >= 75), { shadow: false }), plant(far.filter((t) => r(t) >= lod).map(([k, ...q]) => [k + 'L', ...q]), { shadow: false }));
+  g.add(plant(mid.filter((t) => r(t) < 75)), plant(mid.filter((t) => r(t) >= 75), { shadow: false }), plant(far.filter((t) => r(t) >= lod).map(([k, ...q]) => [k + 'L', ...q]), { shadow: false, wood: false }));
   g.add(shrubs(), palms(), flags());
   return g;
 }
