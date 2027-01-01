@@ -33,7 +33,7 @@ const leafMats = {};
 /** ใบไม้: รับแดดทะลุใบ (ส่องจากหลังแล้วเขียวสว่าง) และมืดลงในทรงพุ่ม */
 function leafMat(tex) {
   if (leafMats[tex]) return leafMats[tex];
-  const m = new THREE.MeshStandardMaterial({ map: TEX[tex], alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.62, envMapIntensity: 0.9 }); m.name = 'leaf_' + tex;
+  const m = new THREE.MeshStandardMaterial({ map: TEX[tex], alphaTest: 0.42, side: THREE.DoubleSide, roughness: 0.95, envMapIntensity: 0.55 }); m.name = 'leaf_' + tex;
   m.onBeforeCompile = (s) => {
     s.uniforms.uT = sway;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute float ao;varying float vAo;uniform float uT;')
@@ -47,11 +47,11 @@ function leafMat(tex) {
         transformed+=.05*ao*vec3(sin(uT*1.3+position.y*.9+position.x*1.7+ip.x),.5*sin(uT*1.9+position.z*2.1+ip.z),cos(uT*1.1+position.x*1.3+ip.z));`);
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vAo;')
       .replace('#include <map_fragment>', `vec4 sm=texture2D(map,vMapUv);float ml=max(0.,.5*log2(max(dot(dFdx(vMapUv),dFdx(vMapUv)),dot(dFdy(vMapUv),dFdy(vMapUv)))*1048576.));
-        sm.a*=1.+ml*.28;diffuseColor*=sm;diffuseColor.rgb*=mix(.5,1.35,vAo);`)
+        sm.a*=1.+ml*.28;diffuseColor*=sm;diffuseColor.rgb*=mix(.10,.86,vAo*vAo)*vec3(.94,1.,.36);`)
       .replace('#include <normal_fragment_begin>', 'float faceDirection=1.;vec3 normal=normalize(vNormal);vec3 nonPerturbedNormal=normal;')
       .replace('#include <lights_physical_pars_fragment>', THREE.ShaderChunk.lights_physical_pars_fragment.replace('vec3 irradiance = dotNL * directLight.color;', `vec3 irradiance = dotNL * directLight.color;
         float back=saturate(.25-dot(geometryNormal,directLight.direction)*.75);
-        reflectedLight.directDiffuse+=back*directLight.color*BRDF_Lambert(material.diffuseColor*vec3(1.3,1.35,.32))*vAo;`));
+        reflectedLight.directDiffuse+=back*directLight.color*BRDF_Lambert(material.diffuseColor*vec3(1.2,1.25,.3))*vAo*.7;`));
   };
   return (leafMats[tex] = m);
 }

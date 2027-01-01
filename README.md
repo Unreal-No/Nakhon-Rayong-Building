@@ -66,7 +66,7 @@ SKY=/tmp/sky python blender/exterior.py /tmp/dump assets bake 2048 24 /tmp/light
 **ภาพเรนเดอร์ของจุดชม** จอกว้างใช้มุมมอง 42 องศา สัดส่วน 2.2 จอตั้งใช้ 72 องศา สัดส่วน 0.74 เสร็จแล้วใส่ชื่อใน `assets/still/list.json`
 
 ```bash
-SKY=/tmp/sky python blender/exterior.py /tmp/dump assets still 1 1680 764 42 40 /tmp/1dw.exr
+SKY=/tmp/sky python blender/exterior.py /tmp/dump assets still 1 1920 872 42 32 /tmp/1dw.exr
 ```
 
 ```bash

@@ -83,6 +83,8 @@ def web_mesh(m, mat, lm=None):
     """สร้างวัตถุจากเมชของเว็บ ใช้เส้นตั้งฉากเดิม คืนรายการวัตถุ (หลายชิ้นถ้าเป็นเมชวางซ้ำ)"""
     from mathutils import Matrix
     me = bpy.data.meshes.new(m['name']); v = to_bl(m['pos']); idx = m['idx'].astype(np.int32); n = len(idx) // 3
+    if m['nor'] is not None:  # หน้าที่เรียงจุดกลับทางกับเส้นตั้งฉากจะดำใน Cycles: เรียงใหม่ให้ตรงกัน
+        f = idx.reshape(-1, 3).copy(); g = np.cross(m['pos'][f[:, 1]] - m['pos'][f[:, 0]], m['pos'][f[:, 2]] - m['pos'][f[:, 0]]); b = (g * m['nor'][f].sum(1)).sum(1) < 0; f[b] = f[b][:, ::-1]; idx = f.ravel()
     me.vertices.add(len(v)); me.vertices.foreach_set('co', v.ravel()); me.loops.add(len(idx)); me.loops.foreach_set('vertex_index', idx); me.polygons.add(n); me.polygons.foreach_set('loop_start', np.arange(0, n * 3, 3, dtype=np.int32))
     if m['uv'] is not None: me.uv_layers.new(name='uv').data.foreach_set('uv', m['uv'][idx].ravel())
     if lm is not None: me.uv_layers.new(name='lm').data.foreach_set('uv', lm[idx].ravel())
