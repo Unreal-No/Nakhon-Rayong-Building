@@ -71,9 +71,29 @@ def srgb(h, a=1.0):
     return tuple(((x + 0.055) / 1.055) ** 2.4 if x > 0.04045 else x / 12.92 for x in c) + (a,)
 
 def load_dump(folder):
-    meta = json.load(open(f'{folder}/meta.json'))
+    """count > 0 = เมชวางซ้ำ: mats เป็นเมทริกซ์ 4×4 แบบเรียงคอลัมน์ของ three.js ในพิกัดเว็บ"""
+    meta = json.load(open(f'{folder}/meta.json')); W = dict(pos=3, nor=3, uv=2, col=3, lit=1, ao=1, mats=16, tints=3, idx=1)
     for m in meta['meshes']:
-        f = lambda k, t: np.fromfile(f"{folder}/{m['i']}.{k}", t)
-        m['pos'] = f('pos', np.float32).reshape(-1, 3); m['col'] = f('col', np.float32).reshape(-1, 3); m['idx'] = f('idx', np.uint32)
-        m['uvs'] = f('uv', np.float32).reshape(-1, 2) if m['uv'] else None; m['png'] = f"{folder}/{m['i']}.png" if m['map'] else None
+        for k, w in W.items(): m[k] = np.fromfile(f"{folder}/{m['i']}.{k}", np.uint32 if k == 'idx' else np.float32).reshape(*((-1, w) if w > 1 else (-1,))) if k in m['has'] else None
+        m['uvs'] = m['uv']; m['png'] = f"{folder}/{m['i']}.png" if m['map'] else None
     return meta
+
+WEB2BL = np.array([[1, 0, 0, 0], [0, 0, -1, 0], [0, 1, 0, 0], [0, 0, 0, 1]], float)
+def web_mesh(m, mat, lm=None):
+    """สร้างวัตถุจากเมชของเว็บ ใช้เส้นตั้งฉากเดิม คืนรายการวัตถุ (หลายชิ้นถ้าเป็นเมชวางซ้ำ)"""
+    from mathutils import Matrix
+    me = bpy.data.meshes.new(m['name']); v = to_bl(m['pos']); idx = m['idx'].astype(np.int32); n = len(idx) // 3
+    me.vertices.add(len(v)); me.vertices.foreach_set('co', v.ravel()); me.loops.add(len(idx)); me.loops.foreach_set('vertex_index', idx); me.polygons.add(n); me.polygons.foreach_set('loop_start', np.arange(0, n * 3, 3, dtype=np.int32))
+    if m['uv'] is not None: me.uv_layers.new(name='uv').data.foreach_set('uv', m['uv'][idx].ravel())
+    if lm is not None: me.uv_layers.new(name='lm').data.foreach_set('uv', lm[idx].ravel())
+    for k, t in (('col', 3), ('lit', 1), ('ao', 1)):
+        if m[k] is None: continue
+        if t == 3: me.color_attributes.new(k, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.concatenate([m[k], np.ones((len(v), 1), np.float32)], 1).ravel())
+        else: me.attributes.new(k, 'FLOAT', 'POINT').data.foreach_set('value', m[k])
+    me.update(calc_edges=True); me.polygons.foreach_set('use_smooth', np.ones(n, bool))
+    if m['nor'] is not None and np.abs(m['nor']).sum() > 0: me.normals_split_custom_set_from_vertices(to_bl(m['nor']).tolist())
+    me.materials.append(mat); out = []
+    for k in range(max(1, m['count'])):
+        o = bpy.data.objects.new(m['name'], me); bpy.context.collection.objects.link(o); out.append(o)
+        if m['count']: M = m['mats'][k].reshape(4, 4).T; o.matrix_world = Matrix((WEB2BL @ M @ np.linalg.inv(WEB2BL)).tolist()); o.color = (*map(float, m['tints'][k]), 1)
+    return out

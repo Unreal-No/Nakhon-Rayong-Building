@@ -2,12 +2,16 @@
 import * as THREE from 'three';
 import { OrbitControls } from '../vendor/three/addons/OrbitControls.js';
 import { STATIONS, FLOORS, LEVEL } from './spec.js';
-import { cutPlane } from './materials.js';
+import { cutPlane, loadTextures, sway, uniforms } from './materials.js';
+import { loadTrees } from './trees.js';
+import { loadLight } from './light.js';
 import { buildBuilding, buildPickers } from './building.js';
 import { buildSite } from './site.js';
 import { buildSky } from './sky.js';
 import { loadFloor } from './interior.js';
 import { buildEntrance, createWalk } from './walk.js';
+import { createStill } from './still.js';
+import { loadCast, peopleOutside } from './people.js';
 
 const $ = (id) => document.getElementById(id), clamp = THREE.MathUtils.clamp, root = document.documentElement;
 const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -21,12 +25,15 @@ async function start() {
   const stage = $('stage');
   const renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
   renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap; renderer.shadowMap.autoUpdate = false;
-  renderer.toneMapping = THREE.NeutralToneMapping; renderer.localClippingEnabled = true; stage.prepend(renderer.domElement);
+  renderer.toneMapping = THREE.CustomToneMapping; renderer.localClippingEnabled = true; stage.prepend(renderer.domElement);
   const step = (t) => { $('loadtext').textContent = t; return new Promise((r) => setTimeout(r, 30)); };
   const scene = new THREE.Scene(), cam = new THREE.PerspectiveCamera(42, 1, 0.3, 1200);
+  await step('กำลังขนวัสดุและต้นไม้'); loadCast().catch(() => {}); await Promise.all([loadTextures(), loadTrees()]);
   await step('กำลังจัดแสงและท้องฟ้า'); const setTime = buildSky(scene, renderer);
-  await step('กำลังก่อสร้างอาคาร'); const shell = buildBuilding(), gate = buildEntrance(); scene.add(shell, gate); const pick = buildPickers(); scene.add(...pick);
+  await step('กำลังก่อสร้างอาคาร'); const shell = buildBuilding(), gate = buildEntrance(); scene.add(shell, gate); setTime.probe([shell, gate]); const pick = buildPickers(); scene.add(...pick);
   await step('กำลังปลูกต้นไม้และจัดบริเวณ'); const site = buildSite(); scene.add(site);
+  await peopleOutside().then((g) => scene.add(g), (e) => console.warn('ไม่มีคนหน้าตึก', e));
+  await step('กำลังจัดแสงเงา'); await loadLight(shell, site, gate);
   const flagTime = site.children.at(-1).userData.time;
 
   // ── สถานะ ──
@@ -142,13 +149,17 @@ async function start() {
     const i = hitFloor(e); if (i < 0) return; if (mode === 'tour') { tourLook = true; setMode('floors'); } setFloor(i);
   });
 
+  // ── ภาพเรนเดอร์ประจำจุดชม ──
+  const still = createStill($('still'), await fetch('assets/still/list.json').then((q) => q.json()).catch(() => []));
+  let scrolled = 0; addEventListener('scroll', () => { scrolled = performance.now(); }, { passive: true });
+
   // ── วาดภาพ ──
   let last = performance.now(), slow = 0, frames = 0, shadowDusk = -1;
   function frame(now) {
     const dt = Math.min(0.05, (now - last) / 1000); const raw = now - last; last = now;
     if (document.hidden) return;
-    const t = tNow(); at += (t - at) * (calm ? 1 : 1 - Math.exp(-dt * 5));
-    if (Math.abs(t - at) < 1e-4) at = t;
+    const t0 = tNow(), near = Math.round(t0), t = !guide && Math.abs(t0 - near) < 0.36 && now - scrolled > 160 ? near : t0; // หยุดเลื่อนใกล้จุดชม กล้องจะเข้าที่ให้เอง
+    at += (t - at) * (calm ? 1 : 1 - Math.exp(-dt * 5)); if (Math.abs(t - at) < 1e-3) at = t;
     if (mode === 'tour') showStation(Math.round(at));
     const up = mode === 'floors' && floor >= 0 && innerWidth <= 640 ? 0.14 : 0; if (lift !== up) { lift = mode === 'walk' || calm || Math.abs(up - lift) < 0.002 ? up : lift + (up - lift) * (1 - Math.exp(-dt * 4)); shift(); }
     if (mode === 'walk') walk.update(dt, now);
@@ -165,13 +176,15 @@ async function start() {
     const a = Math.min(N - 2, Math.floor(at)), auto = THREE.MathUtils.lerp(STATIONS[a].dusk, STATIONS[a + 1].dusk, at - a);
     const want = mode === 'walk' ? 0 : manual ?? (mode === 'floors' ? 0 : auto); dusk += (want - dusk) * (calm ? 1 : 1 - Math.exp(-dt * 3)); if (Math.abs(want - dusk) < 0.002) dusk = want;
     const target = floor >= 0 ? LEVEL[floor] + 2.75 : FULL, from = Math.min(cut, 23);
-    if (cut !== target) { cut = target > 23 && from > 22 ? FULL : from + (target - from) * (calm ? 1 : 1 - Math.exp(-dt * 4)); if (Math.abs(cut - target) < 0.01) cut = target; if (target === FULL && cut > 22) cut = FULL; cutPlane.constant = cut; dirty = true; }
+    if (cut !== target) { cut = target > 23 && from > 22 ? FULL : from + (target - from) * (calm ? 1 : 1 - Math.exp(-dt * 4)); if (Math.abs(cut - target) < 0.01) cut = target; if (target === FULL && cut > 22) cut = FULL; cutPlane.constant = cut; uniforms.uCutOn.value = cut < FULL ? 1 : 0; dirty = true; }
     setTime(dusk); if (Math.abs(dusk - shadowDusk) > 0.02) { shadowDusk = dusk; dirty = true; }
     $('time').textContent = dusk > 0.5 ? 'ดูกลางวัน' : 'ดูหัวค่ำ';
     pick.forEach((p, i) => { const w = i === hover && floor < 0 ? 0.3 : 0; p.material.opacity += (w - p.material.opacity) * 0.2; p.material.visible = p.material.opacity > 0.01; });
-    flagTime.value = calm ? 0 : now / 1000;
+    flagTime.value = sway.value = calm ? 0 : now / 1000;
     if (dirty) { renderer.shadowMap.needsUpdate = true; dirty = false; }
-    mode === 'walk' ? walk.render() : renderer.render(scene, cam);
+    const rest = mode === 'tour' && !fly && at === near && !lift && cut === FULL && (dusk === 0 || dusk === 1), covered = still.update(rest ? near : -1, dusk === 1, cam, stage.clientWidth, stage.clientHeight, now);
+    if (mode === 'tour' && frames % 90 === 0) for (const i of [near, near + 1]) still.warm(i, (manual ?? STATIONS[i]?.dusk) > 0.5, stage.clientWidth, stage.clientHeight);
+    if (!covered) mode === 'walk' ? walk.render() : renderer.render(scene, cam); // ภาพนิ่งบังสนิทแล้วไม่ต้องวาดซ้ำ เครื่องไม่ร้อน
     // เครื่องช้า: ลดความละเอียดลงเอง
     if (++frames > 30 && raw < 400) { slow = slow * 0.95 + raw * 0.05; if (frames % 60 === 0 && slow > 30 && mode === 'walk' && walk.S.reflect) { walk.setReflect(false); slow = 0; } else if (frames % 60 === 0 && slow > 30 && ratio > 0.8) { ratio = Math.max(0.8, ratio * 0.8); resize(); } }
   }

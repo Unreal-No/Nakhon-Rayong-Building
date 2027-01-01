@@ -10,7 +10,7 @@ export const DOOR = { x0: -8.8, x1: -6.2, z: -3.12 }; // ช่องประ�
 export function buildBuilding() {
   const k = new Kit(11), g = new THREE.Group();
   structure(k); portico(k); middle(k); right(k); rear(k); roof(k);
-  k.build(g); g.add(sign()); g.userData.windows = k.wins;
+  k.build(g); g.add(sign()); g.userData.windows = k.wins; g.userData.shell = true;
   return g;
 }
 

@@ -24,30 +24,69 @@ python3 -m http.server 8000
 
 แก้ `data/rooms.json` แล้วอบใหม่ตามขั้นตอนด้านล่าง ชื่อห้องอยู่ในไฟล์ที่อบแล้วด้วย ถ้าแก้แค่ชื่อหรือคำบรรยาย แก้ `assets/floor1.json` ถึง `floor4.json` ได้ทันทีโดยไม่ต้องอบ
 
-## อบภายในใหม่ด้วย Blender
+## ภาพในเว็บมาจากไหน
+
+มีสองชั้นซ้อนกัน
+
+1. **ฉาก 3 มิติสด** ใช้ตอนเคลื่อนกล้อง ผิววัสดุมาจากภาพสแกนของจริง แสงสะท้อนและเงาอบมาจาก Blender
+2. **ภาพเรนเดอร์จาก Blender Cycles** ค่อย ๆ ซ้อนขึ้นเมื่อหยุดที่จุดชมภายนอก ถ่ายจากกล้องมุมเดียวกัน (`assets/still/`) ถ้าไม่มีภาพของจุดไหน เว็บแสดงฉากสดต่อไปตามปกติ
+
+ทั้งสองชั้นใช้สูตรสีเดียวกัน อยู่ที่ `js/sky.js` และ `blender/develop.py`
+
+## สร้างไฟล์ใหม่ด้วย Blender
 
 ต้องมี Python 3.13 กับ Node ที่มี Playwright ไม่ต้องเปิดโปรแกรม Blender
 
 ```bash
-pip install bpy pillow scipy matplotlib
+pip install bpy pillow scipy matplotlib openexr
 ```
 
 ```bash
 python3 -m http.server 8123
 ```
 
-เปิดอีกหน้าต่างหนึ่ง ดึงเปลือกอาคารจากหน้าเว็บออกมาให้ Blender ใช้
+เปิดอีกหน้าต่างหนึ่ง ดึงฉากจากหน้าเว็บออกมาให้ Blender ใช้
 
 ```bash
 node blender/dump_scene.cjs /tmp/dump
 ```
 
-แล้วอบทีละชั้น ใช้เวลาประมาณ 4 ถึง 8 นาทีต่อชั้นบนเครื่อง 4 คอร์
+**ภายใน** อบทีละชั้น ประมาณ 4 ถึง 8 นาทีต่อชั้นบนเครื่อง 4 คอร์ ใส่ `--blend floor1.blend` เพื่อบันทึกไปเปิดแก้ใน Blender
 
 ```bash
 python blender/build_interior.py /tmp/dump --floor 1 --size 1536
 ```
 
-ใส่ `--blend floor1.blend` เพื่อบันทึกไฟล์ไปเปิดแก้ใน Blender ส่วนภาพนิ่งภายนอกใช้ `blender/render_exterior.py`
+**แสงภายนอก** ต้องอบใหม่เมื่อย้ายผนังหรือของชิ้นใหญ่ (`SKY` คือโฟลเดอร์ที่มีผลจาก `clean_sky.py` เติม `dusk` ท้ายคำสั่งเพื่ออบช่วงหัวค่ำ)
+
+```bash
+SKY=/tmp/sky python blender/exterior.py /tmp/dump assets bake 2048 24 /tmp/light
+```
+
+**ภาพเรนเดอร์ของจุดชม** จอกว้างใช้มุมมอง 42 องศา สัดส่วน 2.2 จอตั้งใช้ 72 องศา สัดส่วน 0.74 เสร็จแล้วใส่ชื่อใน `assets/still/list.json`
+
+```bash
+SKY=/tmp/sky python blender/exterior.py /tmp/dump assets still 1 1680 764 42 40 /tmp/1dw.exr
+```
+
+```bash
+python blender/develop.py /tmp/1dw.exr assets/still/1dw.webp --q 84
+```
+
+ขยับกล้องใน `js/spec.js` แล้วต้องเรนเดอร์ภาพของจุดนั้นใหม่ ไม่อย่างนั้นภาพจะเหลื่อม
+
+**คนและต้นไม้** ตัวละครกำหนดใน `data/people.json` ประกอบร่างด้วย `blender/people.py` ต้นไม้ภายนอกใช้ `blender/trees.cjs` แล้ว `blender/pack_assets.py`
 
 แผนงานและการแบ่งหน้าที่อยู่ที่ [docs/PLAN.md](docs/PLAN.md)
+
+## ของที่นำมาใช้และสัญญาอนุญาต
+
+| ของ | ที่มา | สัญญาอนุญาต |
+|---|---|---|
+| three.js | mrdoob และผู้ร่วมพัฒนา | MIT |
+| ต้นไม้ภายนอก ใบไม้ หญ้า | EZ-Tree โดย Daniel Greenheck | MIT |
+| ท้องฟ้า Abandoned Tank Farm 02, The Sky Is On Fire | Poly Haven | CC0 |
+| ผิวคอนกรีต ปูน ยาง ดิน เปลือกไม้ ไม้ พรม และไม้กระถาง | Poly Haven | CC0 |
+| คนในอาคาร (รูปร่าง ผิว ผม ชุด) | MakeHuman และชุมชน MakeHuman | CC0 |
+
+คนในอาคารเป็นตัวละครสมมุติทั้งหมด ไม่อิงบุคคลจริง

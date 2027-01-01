@@ -12,6 +12,7 @@ button.main{background:var(--orange);border-color:var(--orange);color:#fff}butto
 #stage{position:fixed;inset:0 0 var(--bar)}
 #stage>canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:pan-y}
 .floors #stage>canvas,.walk #stage>canvas{touch-action:none}
+#still{position:absolute;z-index:1;left:50%;top:50%;translate:-50% -50%;max-width:none;pointer-events:none;opacity:0;transition:opacity .3s}#still.on{opacity:1;transition:opacity .9s .1s}
 header{position:absolute;inset:0 0 auto;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 24px;pointer-events:none}
 header button{pointer-events:auto}
 h1{font-size:22px;color:#fff;text-shadow:0 1px 10px #0b2340b0,0 0 2px #0b234080}

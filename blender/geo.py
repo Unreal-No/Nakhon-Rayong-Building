@@ -37,7 +37,7 @@ def _box_topo():
 SG, BF = _box_topo()
 
 class Geo:
-    def __init__(self): self.V, self.N, self.C, self.G, self.F, self.n = [], [], [], [], [], 0; self.R, self.T = np.eye(3), np.zeros(3); self.blocks = []
+    def __init__(self): self.V, self.N, self.C, self.G, self.F, self.n = [], [], [], [], [], 0; self.R, self.T = np.eye(3), np.zeros(3); self.blocks = []; self.models = []
     @contextlib.contextmanager
     def at(self, x=0, y=0, z=0, a=0, tilt=0, s=1):
         R, T = self.R, self.T; self.T = R @ np.array([x, y, z], float) + T; r = rot(a)
@@ -101,6 +101,9 @@ class Geo:
             t = i / n; c = np.array(base) + d * L * t * 0.75 + np.array([0, up * (1.6 * t - 1.25 * t * t), 0]); q = w * math.sin(math.pi * min(0.97, t * 0.85 + 0.12))
             V += [c - s * q, c + s * q]; N += [np.array([0, 1, 0]) + d * 0.3 - s * 0.3, np.array([0, 1, 0]) + d * 0.3 + s * 0.3]
         F = [f for i in range(n) for f in ([2 * i, 2 * i + 1, 2 * i + 2], [2 * i + 1, 2 * i + 3, 2 * i + 2])]; self.add(V, N, F, color, 0.25)
+    def model(self, name, s=1.0):
+        """วางคนหรือต้นไม้จาก assets/people.json (สร้างโดย people.py)"""
+        k = float(np.linalg.norm(self.R[:, 0])); self.models.append(dict(m=name, p=[round(float(q), 3) for q in self.T], a=round(math.atan2(self.R[0, 2], self.R[2, 2]), 4), s=round(k * s, 3)))
     def block(self, x0, x1, z0, z1):
         """พื้นที่ที่คนเดินทับไม่ได้"""
         self.blocks.append([(self.R @ np.array([x, 0, z]) + self.T)[[0, 2]].tolist() for x, z in ((x0, z0), (x1, z0), (x1, z1), (x0, z1))])

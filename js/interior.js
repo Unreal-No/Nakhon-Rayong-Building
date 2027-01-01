@@ -1,14 +1,15 @@
 // ฝ่ายตกแต่งภายใน: โหลดชั้นที่อบแสงจาก Blender มาแสดง (แสงอยู่ในไฟล์แล้ว จึงลื่นบนมือถือ)
 import * as THREE from 'three';
-import { cutPlane } from './materials.js';
+import { cutPlane, TEX, unzip } from './materials.js';
+import { loadCast, place as placeOne } from './people.js';
 
 const NOISE = `float h21(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
 float vn(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h21(i),h21(i+vec2(1,0)),f.x),mix(h21(i+vec2(0,1)),h21(i+vec2(1,1)),f.x),f.y);}
 float fb(vec2 p){return vn(p)*.5+vn(p*2.1+3.)*.3+vn(p*4.3+7.)*.2;}
 float ln(float c,float w,float hw){float d=abs(fract(c/w-.5)-.5)*w,a=fwidth(c);return (1.-smoothstep(hw,hw+a*1.3,d))*min(1.,hw*2.5/max(a,1e-4));}`;
-const VERT = (attr) => `attribute vec4 aC;${attr}varying vec4 vC;varying vec3 vW,vN;varying vec2 vU;uniform float uFlip;
+const VERT = (attr, turn) => `attribute vec4 aC;${attr}varying vec4 vC;varying vec3 vW,vN;varying vec2 vU;uniform float uFlip;
 #include <clipping_planes_pars_vertex>
-void main(){vC=aC;vN=normal*vec3(1.,uFlip,1.);${attr ? 'vU=aU;' : 'vU=vec2(0.);'}vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
+void main(){vC=aC;${turn ? 'mat3 M=mat3(modelMatrix);vN=mat3(normalize(M[0]),normalize(M[1]),normalize(M[2]))*normal;' : 'vN=normal*vec3(1.,uFlip,1.);'}${attr ? 'vU=aU;' : 'vU=vec2(0.);'}vec4 w=modelMatrix*vec4(position,1.);vW=w.xyz;vec4 mvPosition=viewMatrix*w;gl_Position=projectionMatrix*mvPosition;
 #include <clipping_planes_vertex>
 }`;
 const HEAD = `varying vec4 vC;varying vec3 vW,vN;varying vec2 vU;uniform float uY,uGain;
@@ -20,22 +21,23 @@ const TAIL = `
 #include <colorspace_fragment>
 `;
 // k: 0 ผนังทาสี 1 กระเบื้อง 2 ฝ้า 3 ไม้ระแนง 4 หิน 5 พรม 6 ไม้พื้น 7 ฝ้าเรียบ 8 ลายไม้ชั้น 1 (ตั้ง = แผ่นกรุ, นอน = พื้นแผ่นยาวตามแนวลึก)
-const ARCH = HEAD + `uniform sampler2D uL;uniform float uRL,uRef;
+const ARCH = HEAD + `uniform sampler2D uL,uTex,uDet;uniform float uRL,uRef;
+vec3 tx(vec2 p){return texture2D(uTex,p).rgb*2.;}
 void main(){
 #include <clipping_planes_fragment>
   if(!gl_FrontFacing){gl_FragColor=vec4(vec3(.30,.105,.04),1.);${TAIL}return;}
   int k=int(floor(vC.a*255./30.+.5));vec3 c=vC.rgb*vC.rgb,l=texture2D(uL,vU).rgb;l=l*l*uRL;
   vec3 n=normalize(vN),v=normalize(cameraPosition-vW);vec2 q=abs(n.y)>.5?vW.xz:(abs(n.x)>.5?vW.zy:vW.xy);float r=0.;float hy=abs(vW.y-uY);
-  if(k==0){c*=.985+.03*vn(q*3.);if(abs(n.y)<.5&&hy<.1)c=vec3(.16,.155,.15);}
+  if(k==0){c*=.985+.03*vn(q*3.);c*=1.+.16*(texture2D(uDet,q/1.9).b-.5);if(abs(n.y)<.5&&hy<.1)c=vec3(.16,.155,.15);}
   else if(k==1){vec2 id=floor(q/.8+.5);c*=.95+.09*h21(id);c*=.9+.16*vn(q*46.)*vn(q*90.+4.)+.1*fb(q*1.7+id*5.);c*=1.-.4*max(ln(q.x,.8,.0022),ln(q.y,.8,.0022));r=.16;}
   else if(k==2){c*=.97+.04*step(.72,vn(q*70.))*(1.-smoothstep(.02,.06,fwidth(q.x)));c*=1.-.28*max(ln(q.x,.6,.011),ln(q.y,.6,.011));}
-  else if(k==3){float s=fract(q.x/.11),a=fwidth(q.x)/.11;float g=smoothstep(.8,.8+a+.04,s)*(1.-smoothstep(1.-a-.02,1.,s)*.5)*clamp(1.6-a*2.,0.,1.);c*=.72+.45*fb(vec2(q.x*34.,q.y*1.6)+floor(q.x/.11)*7.);c*=1.-.72*g;}
-  else if(k==4){float w=fb(q*1.3+fb(q*2.4)*2.2);c*=.93+.12*w;c*=1.-.09*smoothstep(.02,.0,abs(w-.5));c*=1.-.3*max(ln(q.x,1.2,.002),ln(q.y,1.1,.002));}
-  else if(k==5){float f=1.-smoothstep(.004,.02,fwidth(q.x));vec2 id=floor(q/.5);c*=.9+.12*mod(id.x+id.y,2.)*.5+.2*(vn(q*160.)-.3)*f+.1*fb(q*3.);}
+  else if(k==3){float s=fract(q.x/.11),a=fwidth(q.x)/.11;float g=smoothstep(.8,.8+a+.04,s)*(1.-smoothstep(1.-a-.02,1.,s)*.5)*clamp(1.6-a*2.,0.,1.);c*=.97*mix(1.,tx(vec2(q.y*.55+h21(vec2(floor(q.x/.11),1.)),q.x*.9)).r,.9)*(.9+.16*h21(vec2(floor(q.x/.11),5.)));c*=1.-.72*g;}
+  else if(k==4){float w=fb(q*1.3+fb(q*2.4)*2.2);c*=.93+.12*w;c*=1.+.3*(texture2D(uDet,q/2.3).r-.5);c*=1.-.09*smoothstep(.02,.0,abs(w-.5));c*=1.-.3*max(ln(q.x,1.2,.002),ln(q.y,1.1,.002));}
+  else if(k==5){float f=1.-smoothstep(.004,.02,fwidth(q.x));vec2 id=floor(q/.5);c*=.9+.12*mod(id.x+id.y,2.)*.5+.1*fb(q*3.);c*=mix(1.,tx(q*1.15).b,.95);}
   else if(k==7){c*=1.42;c*=.985+.03*fb(q*.7);}
-  else if(k==8&&abs(n.y)>.5){float row=floor(q.x/.152);float sh=h21(vec2(row,3.))*.92;vec2 id=vec2(row,floor((q.y+sh)/.92));float fd=1.-smoothstep(.004,.03,fwidth(q.x));c*=.96+.07*h21(id)+.34*(fb(vec2(q.x*46.,q.y*2.1)+id*7.)-.5)+.34*fd*(vn(vec2(q.x*210.,q.y*5.)+id*3.)-.5);c*=1.-.16*max(ln(q.x,.152,.0012),ln(q.y+sh,.92,.0012));r=.03;}
-  else if(k==8){c*=.8+.3*fb(vec2(q.x*13.,q.y*.9)+3.*fb(vec2(q.x*2.,q.y*.5)))+.1*fb(vec2(q.x*70.,q.y*2.));c*=1.-.35*max(ln(q.x,1.22,.0025),ln(q.y-uY,2.44,.0025));}
-  else{float row=floor(q.y/.18);float sh=h21(vec2(row,3.))*1.2;vec2 id=vec2(floor((q.x+sh)/1.2),row);c*=.84+.22*h21(id)+.16*(fb(vec2(q.x*2.2,q.y*38.)+id*9.)-.5);c*=1.-.35*max(ln(q.y,.18,.0016),ln(q.x+sh,1.2,.0016));r=.07;}
+  else if(k==8&&abs(n.y)>.5){float row=floor(q.x/.152);float sh=h21(vec2(row,3.))*.92;vec2 id=vec2(row,floor((q.y+sh)/.92));float fd=1.-smoothstep(.004,.03,fwidth(q.x));c*=.96+.07*h21(id)+.14*(fb(vec2(q.x*46.,q.y*2.1)+id*7.)-.5);vec2 o8=vec2(h21(id+2.),h21(id+5.));c*=mix(1.,tx(vec2(q.y*.62,q.x*1.1)+o8).r,.9);c*=mix(1.,tx(vec2(q.y*.5,q.x*.9)+o8).g,.45);c*=1.-.16*max(ln(q.x,.152,.0012),ln(q.y+sh,.92,.0012));r=.03;}
+  else if(k==8){float pn=floor(q.x/1.22+.5);c*=mix(1.,tx(vec2(q.y*.41+pn*.37,q.x*.62+pn*.21)).g,.85)*mix(1.,tx(vec2(q.y*.7,q.x*.9)).r,.5);c*=1.-.35*max(ln(q.x,1.22,.0025),ln(q.y-uY,2.44,.0025));}
+  else{float row=floor(q.y/.18);float sh=h21(vec2(row,3.))*1.2;vec2 id=vec2(floor((q.x+sh)/1.2),row);c*=.88+.2*h21(id);vec2 o6=vec2(h21(id+2.),h21(id+5.));c*=mix(1.,tx(vec2(q.x*.5,q.y*.9)+o6).g,.9)*mix(1.,tx(vec2(q.x*.6,q.y*1.1)+o6).r,.6);c*=1.-.35*max(ln(q.y,.18,.0016),ln(q.x+sh,1.2,.0016));r=.07;}
   float f=pow(1.-max(dot(n,v),0.),4.);
   gl_FragColor=vec4(c*l*uGain,1.);${TAIL}
   gl_FragColor.a=1.-uRef*clamp(r+r*3.4*f,0.,.72);
@@ -56,15 +58,31 @@ const GLASS = HEAD + `void main(){
   gl_FragColor=vec4(vec3(.82,.9,.9),.05+.3*f+band*.4);${TAIL}
 }`;
 
-const shader = (frag, uniforms, o = {}) => new THREE.ShaderMaterial({ vertexShader: VERT(o.uv ? 'attribute vec2 aU;' : ''), fragmentShader: frag, uniforms, clipping: true, clippingPlanes: [cutPlane], side: THREE.DoubleSide, ...o.mat });
+const shader = (frag, uniforms, o = {}) => new THREE.ShaderMaterial({ vertexShader: VERT(o.uv ? 'attribute vec2 aU;' : '', o.turn), fragmentShader: frag, uniforms, clipping: true, clippingPlanes: [cutPlane], side: THREE.DoubleSide, ...o.mat });
 
 // คำอธิบายป้าย: ds = เห็นสองด้าน (หลังสติกเกอร์เป็นสีพื้น), door = ติดอยู่บนบานประตู (js/walk.js รับไปติด)
 export const glassMaterial = (y) => shader(GLASS, { uY: { value: y }, uGain: { value: 1.6 }, uFlip: { value: 1 } }, { mat: { transparent: true, depthWrite: false } });
 
 async function fetchBytes(url) { const r = await fetch(url); if (!r.ok) throw new Error(`${url} ${r.status}`); return new Uint8Array(await r.arrayBuffer()); }
-async function gunzip(b) { // เผื่อเซิร์ฟเวอร์คลายให้แล้ว
-  if (b[0] !== 0x1f || b[1] !== 0x8b) return b.buffer;
-  return new Response(new Blob([b]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer();
+
+// ── คนและต้นไม้ในอาคาร: ตัวแบบชุดเดียวใช้ทุกชั้น แสงอบแยกทุกตัว ──
+const PEOPLE = HEAD + `uniform sampler2D uP;uniform float uRL;
+void main(){
+#include <clipping_planes_fragment>
+  vec4 t=texture2D(uP,vU);if(t.a<.45)discard;vec3 l=vC.rgb*vC.rgb*uRL,n=normalize(vN),v=normalize(cameraPosition-vW);if(dot(n,v)<0.)n=-n;
+  float f=pow(1.-max(dot(n,v),0.),3.);vec3 h=normalize(v+vec3(0.,1.,0.));
+  gl_FragColor=vec4((t.rgb*l*(1.+.25*f)+l*(.02*pow(max(dot(n,h),0.),24.)+.018*f))*uGain,1.);${TAIL}
+}`;
+/** วางคนและต้นไม้ของชั้นนั้น พร้อมแสงที่อบไว้ต่อจุด */
+function crowd(meta, buf, C, mat, y0) {
+  const g = new THREE.Group(), [o] = meta.layout.pl; let at = 0;
+  for (const m of meta.models) {
+    const w = C.who[m.m], q = new THREE.BufferGeometry(); q.setAttribute('position', w.p); q.setAttribute('normal', w.nor); q.setAttribute('aU', w.u); q.setAttribute('aC', new THREE.BufferAttribute(new Uint8Array(buf, o + at * 4, w.n * 4), 4, true)); q.setIndex(w.i); at += w.n;
+    q.boundingSphere = new THREE.Sphere(new THREE.Vector3(0.5, 0.5, 0.5), 0.9); const x = new THREE.Mesh(q, mat); x.matrixAutoUpdate = false;
+    placeOne(x.matrix, w, m);
+    if (y0 != null) x.matrix.premultiply(new THREE.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * y0, 0)); g.add(x);
+  }
+  return g;
 }
 
 const cache = new Map();
@@ -73,15 +91,15 @@ export const isLoaded = (i) => cache.has(i);
 
 async function build(i) {
   const base = `assets/floor${i + 1}`, meta = await (await fetch(base + '.json')).json();
-  const [bytes, img] = await Promise.all([fetchBytes(base + '.bin'), fetchBytes(base + '.webp')]);
-  const buf = await gunzip(bytes), tex = new THREE.Texture(await createImageBitmap(new Blob([img], { type: 'image/webp' }), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
+  const [buf, img, C] = await Promise.all([unzip(meta.data), fetchBytes(base + '.webp'), meta.models && loadCast()]); delete meta.data;
+  const tex = new THREE.Texture(await createImageBitmap(new Blob([img], { type: 'image/webp' }), { imageOrientation: 'flipY', colorSpaceConversion: 'none', premultiplyAlpha: 'none' }));
   tex.flipY = false; tex.generateMipmaps = true; tex.minFilter = THREE.LinearMipmapLinearFilter; tex.anisotropy = 4; tex.needsUpdate = true;
   const A = (k, T, n, norm = true) => { const [o, c] = meta.layout[k]; return new THREE.BufferAttribute(new T(buf, o, c), n, norm); };
   const geo = (p, n, c, u, idx) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', p); g.setAttribute('normal', n); g.setAttribute('aC', c); if (u) g.setAttribute('aU', u); g.setIndex(idx);
     g.boundingBox = new THREE.Box3(new THREE.Vector3(0, 0, 0), new THREE.Vector3(1, 1, 1)); g.boundingSphere = new THREE.Sphere(new THREE.Vector3(.5, .5, .5), 1); return g; };
   const ap = A('ap', Uint16Array, 4), an = A('an', Int8Array, 4), ac = A('ac', Uint8Array, 4), au = A('au', Uint16Array, 2);
   const gA = geo(ap, an, ac, au, A('ai', Uint32Array, 1, false)), gF = geo(ap, an, ac, au, A('gi', Uint32Array, 1, false)), gU = geo(A('fp', Uint16Array, 4), A('fn', Int8Array, 4), A('fc', Uint8Array, 4), null, A('fi', Uint32Array, 1, false));
-  const U = (o = {}) => ({ uY: { value: meta.y }, uGain: { value: 1.6 }, uFlip: { value: 1 }, uL: { value: tex }, uRL: { value: meta.RL }, uRF: { value: meta.RF }, uRef: { value: 0 }, ...o });
+  const U = (o = {}) => ({ uY: { value: meta.y }, uGain: { value: 1.6 }, uFlip: { value: 1 }, uL: { value: tex }, uTex: { value: TEX.inside }, uDet: { value: TEX.detail }, uRL: { value: meta.RL }, uRF: { value: meta.RF }, uRef: { value: 0 }, ...o });
   const lo = new THREE.Vector3(...meta.lo), size = new THREE.Vector3(...meta.hi).sub(lo), y0 = meta.y + 0.02;
   const place = (m, flip) => { m.position.copy(lo); m.scale.copy(size); if (flip) { m.position.y = 2 * y0 - lo.y; m.scale.y *= -1; } m.matrixAutoUpdate = false; m.updateMatrix(); m.frustumCulled = false; return m; };
   const uFloor = U(), group = new THREE.Group(), mirror = new THREE.Group();
@@ -95,9 +113,10 @@ async function build(i) {
   const glass = new THREE.Mesh(gg, glassMaterial(meta.y)); glass.renderOrder = 6;
   await Promise.all([document.fonts?.load('700 40px "Bai Jamjuree"', 'ชั้น'), document.fonts?.load('500 40px Anuphan', 'ชั้น')]).catch(() => {});
   const signs = signMesh(meta, meta.signs.filter((s) => s.door == null)), onDoor = meta.signs.filter((s) => s.door != null).map((s) => ({ door: s.door, x: s.p[0], z: s.p[2], mesh: signMesh(meta, [s], 512) }));
-  group.add(floor, arch, furn, glass, signs);
+  const pu = { uP: { value: C?.tex }, uRL: { value: meta.RL } }, pm = (o) => shader(PEOPLE, U({ ...pu, ...o }), { uv: 1, turn: 1 });
+  group.add(floor, arch, furn, glass, signs); if (C) group.add(crowd(meta, buf, C, pm()));
   const u2 = { uFlip: { value: -1 } }; mirror.add(place(new THREE.Mesh(gA, shader(ARCH, U(u2), { uv: 1 })), true), place(new THREE.Mesh(gU, shader(FURN, U(u2))), true));
-  const ms = new THREE.Mesh(signs.geometry, signs.material); ms.scale.y = -1; ms.position.y = 2 * y0; mirror.add(ms);
+  const ms = new THREE.Mesh(signs.geometry, signs.material); ms.scale.y = -1; ms.position.y = 2 * y0; mirror.add(ms); if (C) mirror.add(crowd(meta, buf, C, pm(), y0));
   return { i, meta, group, mirror, arch, floor, onDoor, reflect: (v) => { uFloor.uRef.value = v; }, nav: makeNav(meta.nav) };
 }
 

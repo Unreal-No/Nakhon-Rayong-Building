@@ -1,0 +1,15 @@
+[
+  {"name": "km1", "sex": "male", "pose": "typing", "outfit": "male_casualsuit01", "color": "#ab9d82", "shoes": "shoes02", "hair": "short02", "haircolor": "#17130f", "skin": "young_asian_male", "height": -0.3},
+  {"name": "km2", "sex": "male", "pose": "typing", "outfit": "male_casualsuit01", "color": "#ab9d82", "shoes": "shoes02", "hair": "short04", "haircolor": "#17130f", "skin": "middleage_asian_male", "old": 0.35, "heavy": 0.45, "height": -0.3},
+  {"name": "kf1", "sex": "female", "pose": "typing", "outfit": "male_casualsuit01", "color": "#ab9d82", "shoes": "shoes02", "hair": "toigo_blunt_bob", "haircolor": "#17130f", "skin": "young_asian_female", "height": -0.2, "brow": "05"},
+  {"name": "kf2", "sex": "female", "pose": "typing", "outfit": "male_casualsuit01", "color": "#ab9d82", "shoes": "shoes02", "hair": "ponytail01", "haircolor": "#17130f", "skin": "middleage_asian_female", "old": 0.3, "heavy": 0.3, "height": -0.3, "brow": "05"},
+  {"name": "ks1", "sex": "male", "pose": "stand", "outfit": "male_casualsuit01", "color": "#ab9d82", "shoes": "shoes02", "hair": "short02", "haircolor": "#17130f", "skin": "middleage_asian_male", "old": 0.3, "heavy": 0.3, "height": -0.2, "turn": {"head": [[0, 1, 0], 12]}},
+  {"name": "ks2", "sex": "female", "pose": "stand", "outfit": "female_elegantsuit01", "color": "#ab9d82", "shoes": "shoes04", "hair": "toigo_curled_under_bob", "haircolor": "#17130f", "skin": "young_asian_female", "height": -0.2, "brow": "05"},
+  {"name": "kw1", "sex": "female", "pose": "wai", "outfit": "female_elegantsuit01", "color": "#ab9d82", "shoes": "shoes04", "hair": "rehmanpolanski_hair_bun_brown", "haircolor": "#17130f", "skin": "young_asian_female", "height": -0.2, "brow": "05"},
+  {"name": "cm1", "sex": "male", "pose": "lap", "outfit": "male_casualsuit04", "top": "#dfe3e6", "shoes": "shoes01", "hair": "short04", "haircolor": "#17130f", "skin": "young_asian_male", "height": -0.3},
+  {"name": "cm2", "sex": "male", "pose": "lap", "outfit": "male_casualsuit03", "top": "#7f9bb3", "shoes": "shoes02", "hair": "short02", "haircolor": "#55504b", "skin": "old_asian_male", "old": 0.8, "heavy": 0.2, "height": -0.3},
+  {"name": "cf1", "sex": "female", "pose": "lap", "outfit": "female_casualsuit01", "top": "#c98d86", "shoes": "shoes04", "hair": "long01", "haircolor": "#17130f", "skin": "young_asian_female", "height": -0.3, "brow": "05"},
+  {"name": "cf2", "sex": "female", "pose": "lap", "outfit": "male_casualsuit03", "top": "#d9c9a2", "shoes": "shoes04", "hair": "toigo_blunt_bob_with_bangs", "haircolor": "#3a342f", "skin": "middleage_asian_female", "old": 0.55, "heavy": 0.4, "height": -0.3, "brow": "05"},
+  {"name": "wm1", "sex": "male", "pose": "walk", "outfit": "male_casualsuit04", "top": "#3f5d78", "shoes": "shoes01", "hair": "short02", "haircolor": "#17130f", "skin": "young_asian_male", "height": -0.2},
+  {"name": "wf1", "sex": "female", "pose": "walk", "outfit": "female_casualsuit01", "top": "#e6e2da", "shoes": "shoes04", "hair": "ponytail01", "haircolor": "#17130f", "skin": "young_asian_female", "height": -0.2, "brow": "05"}
+]

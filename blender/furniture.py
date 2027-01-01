@@ -106,10 +106,9 @@ def vase(g):
     g.lathe([(0.04, 0), (0.07, 0.05), (0.06, 0.12), (0.03, 0.16), (0.035, 0.18)], WHITE, 12, gloss=0.5)
     for i in range(9): g.blade((0, 0.17, 0), i * 2.4, 0.2, 0.02, 0.16 + 0.05 * (i % 3), '#4f7a33', 4)
 
-def plant(g, h=1.4, pot='#d9d6ce'):
-    g.lathe([(0.17, 0), (0.22, 0.02), (0.25, 0.4), (0.235, 0.41), (0.22, 0.36)], pot, 18, gloss=0.35, cap=False); g.cyl(0, 0, 0.33, 0.36, 0.22, '#3b2f25', 14)
-    for i in range(26): g.blade((0.03 * math.cos(i), 0.36 + 0.012 * i, 0.03 * math.sin(i)), i * 2.39996, h * (0.42 + 0.16 * R.random()), 0.055 + 0.02 * R.random(), h * (0.35 + 0.024 * i), R.choice(['#3f6b2a', '#4f7f34', '#5d8f3c', '#34591f']), 6)
-    g.block(-0.25, 0.25, -0.25, 0.25)
+def plant(g, h=1.4, pot=None):
+    """ต้นไม้สแกนจากของจริง: พุ่มสูงถ้า h เกิน 1.27 นอกนั้นใบใหญ่กระถางเตี้ย"""
+    g.model('plantA', h / 1.28) if h > 1.27 else g.model('plantB', h / 0.95); g.block(-0.25, 0.25, -0.25, 0.25)
 
 def meeting_table(g, L, W, seats, color=WOOD, chair='#2c3138'):
     """แนวยาวตาม x"""
@@ -155,37 +154,8 @@ def lectern(g):
     with g.at(0, 1.12, 0, pi): mic(g, 0, 0.1)
     g.block(-0.32, 0.32, -0.25, 0.25)
 
-SKIN, HAIR = ['#c99b7b', '#bd8d6d', '#d3aa8b', '#b18266'], ['#17130f', '#1f1813', '#2a201a', '#6e6a66']
+CAST = dict(khaki=dict(sit=('km1', 'kf1', 'km2', 'kf2'), stand=('ks1', 'ks2'), wai=('kw1',)), civil=dict(sit=('cf1', 'cm1', 'cf2', 'cm2'), stand=('cm1',), walk=('wm1', 'wf1')))
 def person(g, pose='stand', seed=0, outfit=None):
-    """khaki = ชุดข้าราชการ, pose: stand wai sit walk · หัน +z"""
-    r = random.Random(seed * 7 + 3); f = r.random() < 0.55; skin, hair = r.choice(SKIN), r.choice(HAIR[:3] if pose != 'walk' else HAIR); outfit = outfit or 'khaki'
-    if outfit == 'khaki': top = bot = '#b5a484'
-    else: top, bot = r.choice(['#e4e1da', '#7f9bb3', '#b9695a', '#d9b45f', '#5f8a72', '#8d7aa8']), r.choice(['#2b3140', '#3b3f45', '#5b4a3c'])
-    k = 0.95 if f else 1.02; sit = pose == 'sit'
-    with g.at(s=k):
-        hip = 0.5 if sit else 0.88
-        with g.at(0, hip - (0 if sit else 0), 0.0):
-            g.lathe([(0.13, -0.06), (0.165, 0.02), (0.15, 0.14), (0.155, 0.28), (0.18, 0.4), (0.17, 0.48), (0.09, 0.55), (0.05, 0.57)], top, 14, 1.0, 0.66, 0.05)
-            g.box(-0.15, 0.15, 0.08, 0.115, -0.105, 0.105, '#2a2420', 0.4, 0.02)
-            g.rod((0, 0.54, 0), (0, 0.64, 0.01), 0.048, skin, 10); g.blob(0, 0.735, 0.015, 0.158, 0.215, 0.185, skin, 0.92, 14, 10, 0.08); g.blob(0, 0.77, -0.012, 0.18, 0.2, 0.2, hair, 0.92, 14, 8, 0.25)
-            if f: g.blob(0, 0.7, -0.06, 0.15, 0.24, 0.11, hair, 0.8, 12, 7, 0.25)
-            if outfit == 'khaki':
-                for s in (-1, 1): g.box(s * 0.135 - 0.04, s * 0.135 + 0.04, 0.49, 0.505, -0.03, 0.03, '#2a2420', 0.3)
-            for s in (-1, 1):
-                sh = (s * 0.175, 0.46, 0)
-                if pose == 'wai': el, ha = (s * 0.21, 0.24, 0.1), (s * 0.018, 0.43, 0.2)
-                elif sit: el, ha = (s * 0.21, 0.2, 0.06), (s * 0.12, 0.26, 0.32)
-                elif pose == 'walk': el, ha = (s * 0.21, 0.2, -0.06 * s), (s * 0.2, 0.0, 0.12 * s + 0.06)
-                else: el, ha = (s * 0.215, 0.19, -0.02), (s * 0.2, -0.04, 0.05)
-                g.rod(sh, el, 0.05, top, 9, r2=0.04); g.rod(el, ha, 0.036, top if outfit == 'khaki' and not f else skin, 9, r2=0.028)
-                if pose == 'wai': g.rod(ha, (s * 0.012, 0.56, 0.215), 0.022, skin, 8, r2=0.012)
-                else: g.blob(ha[0], ha[1] - 0.03, ha[2] + 0.01, 0.05, 0.1, 0.06, skin, 0.8, 8, 5)
-                lx = s * 0.085
-                if sit: kn, an = (lx, -0.02, 0.4), (lx, -0.43, 0.42); g.rod((lx, 0, 0.02), kn, 0.075, bot, 10, r2=0.058); g.rod(kn, an, 0.055, bot, 10, r2=0.042)
-                else:
-                    w = 0.14 * s if pose == 'walk' else 0; kn, an = (lx, -0.44, w * 0.8 + 0.02), (lx, -0.83, w)
-                    if f and outfit == 'khaki': g.rod(kn, an, 0.045, skin, 10, r2=0.034)
-                    else: g.rod((lx, 0, 0), kn, 0.078, bot, 10, r2=0.056); g.rod(kn, an, 0.055, bot, 10, r2=0.042)
-                g.blob(an[0], an[1] - 0.03, an[2] + 0.045, 0.085, 0.075, 0.23, '#1c1916', 0.7, 10, 5, 0.5)
-            if f and outfit == 'khaki' and not sit: g.lathe([(0.135, -0.46), (0.17, -0.2), (0.17, 0.02), (0.14, 0.1)], bot, 14, 1.0, 0.72)
-    if not sit: g.block(-0.25, 0.25, -0.2, 0.25)
+    """khaki = ชุดข้าราชการ, pose: stand wai sit walk · หัน +z (ตัวแบบอยู่ใน data/people.json)"""
+    c = CAST[outfit or 'khaki'][pose]; n = c[seed % len(c)]; g.model(n, 0.95 if n[1] in 'fw' or n == 'ks2' else 0.98)
+    if pose not in ('sit',): g.block(-0.25, 0.25, -0.2, 0.25)
