@@ -144,7 +144,7 @@ function signMesh(meta, list, S = 2048) {
 }
 
 // ตราแบบย่อ วาดใหม่เอง ไม่ใช่ตราทางการ
-function seal(x, cx, cy, r, ring = '#e9cf3a') {
+export function seal(x, cx, cy, r, ring = '#e9cf3a') {
   const c = (q, f) => { x.fillStyle = f; x.beginPath(); x.arc(cx, cy, r * q, 0, 7); x.fill(); }; c(1, ring); c(0.94, '#2b3a86'); c(0.9, ring); c(0.7, '#2b3a86'); c(0.67, '#cfe6ee');
   x.save(); x.beginPath(); x.arc(cx, cy, r * 0.67, 0, 7); x.clip(); x.fillStyle = '#3f86b8'; x.fillRect(cx - r, cy + r * 0.22, 2 * r, r); x.fillStyle = '#4f8a4a'; x.beginPath(); x.ellipse(cx, cy + r * 0.26, r * 0.5, r * 0.13, 0, 0, 7); x.fill();
   x.fillStyle = '#fff'; x.beginPath(); x.moveTo(cx, cy - r * 0.56); x.lineTo(cx + r * 0.07, cy - r * 0.16); x.quadraticCurveTo(cx + r * 0.24, cy, cx + r * 0.28, cy + r * 0.2); x.lineTo(cx - r * 0.28, cy + r * 0.2); x.quadraticCurveTo(cx - r * 0.24, cy, cx - r * 0.07, cy - r * 0.16); x.fill(); x.restore();

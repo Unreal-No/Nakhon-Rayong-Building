@@ -56,8 +56,8 @@ M = dict(
     palm=surface('palm', 'col', .5), **{n: surface(n, C(h), .42, m, coat=1, crough=.03) for n, h, m in (('carW', '#e9ebec', 0), ('carS', '#a9adb1', .6), ('carG', '#3b3f45', .55), ('carB', '#121316', .3), ('carR', '#7c1418', .35), ('carN', '#1d2f52', .45))})
 
 def leaf(name, tex):
-    k = Nodes(name); t = k.n('TexImage', image=image(tex), Vector=k.n('UVMap', uv_map='uv').outputs[0]); ao = k.n('Attribute', attribute_name='ao').outputs['Fac']; q = k.math('ADD', 1.3, k.math('MULTIPLY', ao, .7)); c = k.mix(1.0, k.mix(1.0, t.outputs[0], k.n('ObjectInfo').outputs['Color'], 'MULTIPLY'), k.n('CombineColor', Red=q, Green=q, Blue=q).outputs[0], 'MULTIPLY')
-    m1 = k.n('MixShader', Fac=.45); k.t.links.new(k.bsdf(c, .5).outputs[0], m1.inputs[1]); k.t.links.new(k.n('BsdfTranslucent', Color=k.mix(1.0, c, (1.9, 1.9, .45, 1), 'MULTIPLY')).outputs[0], m1.inputs[2])
+    k = Nodes(name); t = k.n('TexImage', image=image(tex), Vector=k.n('UVMap', uv_map='uv').outputs[0]); ao = k.n('Attribute', attribute_name='ao').outputs['Fac']; q = k.math('ADD', .8, k.math('MULTIPLY', ao, .6)); c = k.mix(1.0, k.mix(1.0, t.outputs[0], k.n('ObjectInfo').outputs['Color'], 'MULTIPLY'), k.n('CombineColor', Red=q, Green=q, Blue=q).outputs[0], 'MULTIPLY')
+    m1 = k.n('MixShader', Fac=.45); k.t.links.new(k.bsdf(c, .5).outputs[0], m1.inputs[1]); k.t.links.new(k.n('BsdfTranslucent', Color=k.mix(1.0, c, (1.6, 1.6, .42, 1), 'MULTIPLY')).outputs[0], m1.inputs[2])
     cut = k.n('MixShader', Fac=k.math('GREATER_THAN', t.outputs[1], .42)); k.t.links.new(k.n('BsdfTransparent').outputs[0], cut.inputs[1]); k.t.links.new(m1.outputs[0], cut.inputs[2]); return k.finish(cut)
 def bark():
     k = Nodes('bark'); t = k.n('TexImage', image=image('bark'), Vector=k.n('UVMap', uv_map='uv').outputs[0]); b = k.bsdf(k.mix(1.0, t.outputs[0], C('#b5a899'), 'MULTIPLY'), 1.0); k.set(b, 'Normal', k.n('Bump', Strength=.9, Distance=.05, Height=t.outputs[0]).outputs[0]); return k.finish(b)
@@ -152,7 +152,7 @@ if mode == 'bake':
         ok = raw[..., :3].sum(-1) > .006; acc = np.zeros_like(raw[..., :3]); cnt = np.zeros(ok.shape, np.float32)
         for dy, dx in ((0, 1), (0, -1), (1, 0), (-1, 0), (1, 1), (1, -1), (-1, 1), (-1, -1)): q = np.roll(ok, (dy, dx), (0, 1)); acc += np.roll(raw[..., :3], (dy, dx), (0, 1)) * q[..., None]; cnt += q
         f = ~ok & (cnt > 0); raw[f, :3] = acc[f] / cnt[f][:, None]
-    img.pixels.foreach_set(raw.ravel()); px = soften(denoise(img, size, slot)[..., :3].copy(), slot, 10, 1.0); print(f'ลดจุดรบกวน {time.time() - t0:.0f} วิ เฉลี่ย {px.mean():.3f} p99 {np.percentile(px, 99):.2f}', flush=True)
+    img.pixels.foreach_set(raw.ravel()); px = soften(denoise(img, size, slot)[..., :3].copy(), slot, 10 ** 6, 1.35); print(f'ลดจุดรบกวน {time.time() - t0:.0f} วิ เฉลี่ย {px.mean():.3f} p99 {np.percentile(px, 99):.2f}', flush=True)
     RL = .5 if dusk else 1.6; Image.fromarray((np.sqrt(np.clip(px[::-1] / RL, 0, 1)) * 255 + .5).astype(np.uint8)).save(f'{out}/outside_{"dusk" if dusk else "day"}.webp', quality=88, method=6)
     if not dusk:
         q = np.round(UV.reshape(-1, 2) * 65535).astype('<u2'); cnt = {}; n0 = 0

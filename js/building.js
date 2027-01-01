@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Kit, arc } from './kit.js';
 import { LEVEL, FLOORS } from './spec.js';
 import { cutPlane } from './materials.js';
+import { seal } from './interior.js';
 
 const [L1, L2, L3, L4, R] = LEVEL;
 export const DOOR = { x0: -8.8, x1: -6.2, z: -3.12 }; // ช่องประตูบานเลื่อนหน้าอาคาร
@@ -83,11 +84,9 @@ function sign() {
   const draw = () => {
     const x = c.getContext('2d'); x.clearRect(0, 0, 2048, 256);
     x.fillStyle = '#2b2d33'; x.textAlign = 'center';
-    x.font = '700 142px "Bai Jamjuree","Noto Sans Thai",sans-serif'; x.fillText('สำนักงานเทศบาลนครระยอง', 1130, 150, 1700);
-    x.font = '700 60px "Bai Jamjuree",Arial,sans-serif'; x.fillText('RAYONG CITY MUNICIPALITY OFFICE', 1130, 228, 1500);
-    // วงกลมเรียบแทนตราเทศบาล (ไม่ได้ลอกตราจริง)
-    x.beginPath(); x.arc(130, 128, 96, 0, 7); x.fillStyle = '#c79a3b'; x.fill();
-    x.beginPath(); x.arc(130, 128, 78, 0, 7); x.fillStyle = '#2f5f86'; x.fill(); tex.needsUpdate = true;
+    x.font = '700 142px "Bai Jamjuree","Noto Sans Thai",sans-serif'; x.fillText('สำนักงานเทศบาลนครระยอง', 1190, 150, 1560);
+    x.font = '700 60px "Bai Jamjuree",Arial,sans-serif'; x.fillText('RAYONG CITY MUNICIPALITY OFFICE', 1190, 228, 1500);
+    x.save(); x.shadowColor = '#0006'; x.shadowBlur = 8; x.shadowOffsetX = 5; x.shadowOffsetY = 6; x.beginPath(); x.arc(250, 128, 94, 0, 7); x.fillStyle = '#c9c4b8'; x.fill(); x.restore(); seal(x, 250, 128, 88, '#e6c98f'); tex.needsUpdate = true;
   };
   draw(); document.fonts?.load('700 142px "Bai Jamjuree"', 'สำนักงาน').then(draw, () => {});
   const m = new THREE.Mesh(new THREE.PlaneGeometry(9.4, 1.175),
